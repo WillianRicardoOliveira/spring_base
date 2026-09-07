@@ -32,6 +32,7 @@ import com.empresa.erp.domain.acesso.usuarioEstabelecimento.repository.UsuarioEs
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
 import com.empresa.erp.domain.configuracao.estabelecimento.repository.EstabelecimentoRepository;
@@ -73,7 +74,12 @@ class UsuarioEstabelecimentoServiceTest {
     void deveCadastrarVinculoNaOrganizacaoAtual() {
         var empresa = criarEmpresa(2L, "Empresa Exemplo");
         var usuarioEmpresa = criarUsuarioEmpresa(empresa, false);
-        var estabelecimento = criarEstabelecimento(4L, empresa, "Filial Curitiba");
+
+        var estabelecimento = criarEstabelecimento(
+                4L,
+                empresa,
+                "Filial Curitiba"
+        );
 
         when(usuarioEmpresaRepository
                 .findByIdAndUsuarioOrganizacaoOrganizacaoIdAndEmpresaOrganizacaoIdAndStatus(
@@ -221,7 +227,12 @@ class UsuarioEstabelecimentoServiceTest {
         var empresa = criarEmpresa(2L, "Empresa Exemplo");
         var outraEmpresa = criarEmpresa(5L, "Outra Empresa");
         var usuarioEmpresa = criarUsuarioEmpresa(empresa, false);
-        var estabelecimento = criarEstabelecimento(4L, outraEmpresa, "Filial Curitiba");
+
+        var estabelecimento = criarEstabelecimento(
+                4L,
+                outraEmpresa,
+                "Filial Curitiba"
+        );
 
         when(usuarioEmpresaRepository
                 .findByIdAndUsuarioOrganizacaoOrganizacaoIdAndEmpresaOrganizacaoIdAndStatus(
@@ -257,7 +268,12 @@ class UsuarioEstabelecimentoServiceTest {
     void deveBloquearVinculoDuplicado() {
         var empresa = criarEmpresa(2L, "Empresa Exemplo");
         var usuarioEmpresa = criarUsuarioEmpresa(empresa, false);
-        var estabelecimento = criarEstabelecimento(4L, empresa, "Filial Curitiba");
+
+        var estabelecimento = criarEstabelecimento(
+                4L,
+                empresa,
+                "Filial Curitiba"
+        );
 
         when(usuarioEmpresaRepository
                 .findByIdAndUsuarioOrganizacaoOrganizacaoIdAndEmpresaOrganizacaoIdAndStatus(
@@ -486,7 +502,17 @@ class UsuarioEstabelecimentoServiceTest {
 
         var empresa = new EmpresaModel(
                 organizacao,
-                new EmpresaRecord(nome)
+                null,
+                new EmpresaRecord(
+                        null,
+                        nome,
+                        nome + " Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        documentoFiscalPorNome(nome),
+                        null,
+                        null
+                )
         );
 
         ReflectionTestUtils.setField(
@@ -579,5 +605,9 @@ class UsuarioEstabelecimentoServiceTest {
         );
 
         return usuarioEstabelecimento;
+    }
+
+    private String documentoFiscalPorNome(String nome) {
+        return String.format("%014d", Math.abs((long) nome.hashCode()));
     }
 }

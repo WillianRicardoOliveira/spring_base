@@ -11,6 +11,7 @@ import com.empresa.erp.domain.acesso.usuarioEstabelecimento.model.UsuarioEstabel
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
@@ -160,8 +161,16 @@ class UsuarioEstabelecimentoResponseRecordsTest {
 
         var empresa = new EmpresaModel(
                 organizacao,
+                null,
                 new EmpresaRecord(
-                        "Empresa Exemplo"
+                        null,
+                        "Empresa Exemplo",
+                        "Empresa Exemplo Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10409614000185",
+                        null,
+                        null
                 )
         );
 

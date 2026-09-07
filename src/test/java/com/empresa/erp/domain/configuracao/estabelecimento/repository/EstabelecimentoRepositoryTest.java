@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
@@ -52,24 +53,15 @@ class EstabelecimentoRepositoryTest {
                 )
         );
 
-        empresa = empresaRepository.save(
-                new EmpresaModel(
-                        organizacao,
-                        new EmpresaRecord(
-                                "Empresa Exemplo"
-                        )
-                )
+        empresa = criarEmpresa(
+                organizacao,
+                "Empresa Exemplo"
         );
 
-        empresaDeOutraOrganizacao =
-                empresaRepository.save(
-                        new EmpresaModel(
-                                outraOrganizacao,
-                                new EmpresaRecord(
-                                        "Empresa Externa"
-                                )
-                        )
-                );
+        empresaDeOutraOrganizacao = criarEmpresa(
+                outraOrganizacao,
+                "Empresa Externa"
+        );
     }
 
     @Test
@@ -259,15 +251,10 @@ class EstabelecimentoRepositoryTest {
                 "Matriz"
         );
 
-        var outraEmpresaDaMesmaOrganizacao =
-                empresaRepository.save(
-                        new EmpresaModel(
-                                organizacao,
-                                new EmpresaRecord(
-                                        "Outra Empresa"
-                                )
-                        )
-                );
+        var outraEmpresaDaMesmaOrganizacao = criarEmpresa(
+                organizacao,
+                "Outra Empresa"
+        );
 
         boolean existeNaOutraEmpresa = repository
                 .existsByEmpresaAndNomeIgnoreCaseAndStatus(
@@ -423,6 +410,28 @@ class EstabelecimentoRepositoryTest {
         assertThat(resultado).isEmpty();
     }
 
+    private EmpresaModel criarEmpresa(
+            OrganizacaoModel organizacao,
+            String nome
+    ) {
+        return empresaRepository.save(
+                new EmpresaModel(
+                        organizacao,
+                        null,
+                        new EmpresaRecord(
+                                null,
+                                nome,
+                                nome + " Ltda",
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                documentoFiscalPorNome(nome),
+                                null,
+                                null
+                        )
+                )
+        );
+    }
+
     private EstabelecimentoModel criarEstabelecimento(
             EmpresaModel empresa,
             String nome
@@ -432,6 +441,13 @@ class EstabelecimentoRepositoryTest {
                         empresa,
                         nome
                 )
+        );
+    }
+
+    private String documentoFiscalPorNome(String nome) {
+        return String.format(
+                "%014d",
+                Math.abs((long) nome.hashCode())
         );
     }
 }

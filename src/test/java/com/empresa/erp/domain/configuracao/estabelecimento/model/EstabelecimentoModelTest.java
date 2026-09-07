@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.AtualizaEstabelecimentoRecord;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
@@ -106,8 +107,16 @@ class EstabelecimentoModelTest {
 
         return new EmpresaModel(
                 organizacao,
+                null,
                 new EmpresaRecord(
-                        "Empresa Exemplo"
+                        null,
+                        "Empresa Exemplo",
+                        "Empresa Exemplo Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10.409.614/0001-85",
+                        null,
+                        null
                 )
         );
     }

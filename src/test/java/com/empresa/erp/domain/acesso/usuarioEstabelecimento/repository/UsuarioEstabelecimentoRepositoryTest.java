@@ -16,6 +16,7 @@ import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacao
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
@@ -114,8 +115,16 @@ class UsuarioEstabelecimentoRepositoryTest {
         var empresa = empresaRepository.save(
                 new EmpresaModel(
                         organizacao,
+                        null,
                         new EmpresaRecord(
-                                "Empresa Exemplo"
+                                null,
+                                "Empresa Exemplo",
+                                "Empresa Exemplo Ltda",
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "10409614000185",
+                                null,
+                                null
                         )
                 )
         );
@@ -124,8 +133,16 @@ class UsuarioEstabelecimentoRepositoryTest {
                 empresaRepository.save(
                         new EmpresaModel(
                                 outraOrganizacao,
+                                null,
                                 new EmpresaRecord(
-                                        "Empresa Externa"
+                                        null,
+                                        "Empresa Externa",
+                                        "Empresa Externa Ltda",
+                                        "BR",
+                                        TipoDocumentoFiscalEnum.CNPJ,
+                                        "11509614000186",
+                                        null,
+                                        null
                                 )
                         )
                 );

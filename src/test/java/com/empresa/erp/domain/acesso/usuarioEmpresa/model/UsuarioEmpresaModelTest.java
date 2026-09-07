@@ -9,6 +9,7 @@ import com.empresa.erp.domain.acesso.usuarioEmpresa.record.AtualizaUsuarioEmpres
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -144,8 +145,16 @@ class UsuarioEmpresaModelTest {
     ) {
         return new EmpresaModel(
                 organizacao,
+                null,
                 new EmpresaRecord(
-                        "Empresa Exemplo"
+                        null,
+                        "Empresa Exemplo",
+                        "Empresa Exemplo Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10.409.614/0001-85",
+                        null,
+                        null
                 )
         );
     }

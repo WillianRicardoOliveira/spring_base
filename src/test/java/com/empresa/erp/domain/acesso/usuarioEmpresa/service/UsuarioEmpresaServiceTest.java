@@ -34,6 +34,7 @@ import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacao
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.ListaEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
@@ -477,7 +478,13 @@ class UsuarioEmpresaServiceTest {
                 List.of(
                         new ListaEmpresaRecord(
                                 2L,
+                                null,
+                                null,
                                 "Empresa Exemplo",
+                                "Empresa Exemplo Ltda",
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "10409614000185",
                                 StatusEnum.ATIVO
                         )
                 ),
@@ -842,8 +849,16 @@ class UsuarioEmpresaServiceTest {
     private EmpresaModel criarEmpresa(Long id) {
         var empresa = new EmpresaModel(
                 criarOrganizacao(ID_ORGANIZACAO),
+                null,
                 new EmpresaRecord(
-                        "Empresa Exemplo"
+                        null,
+                        "Empresa Exemplo",
+                        "Empresa Exemplo Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10409614000185",
+                        null,
+                        null
                 )
         );
 

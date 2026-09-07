@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
@@ -85,30 +86,30 @@ class EmpresaRepositoryTest {
 
         criarEmpresa(
                 organizacao,
-                "Empresa Agrícola"
+                "Empresa Agricola"
         );
 
         criarEmpresa(
                 organizacao,
-                "Indústria Exemplo"
+                "Industria Exemplo"
         );
 
         criarEmpresa(
                 outraOrganizacao,
-                "Empresa Agrícola Externa"
+                "Empresa Agricola Externa"
         );
 
         var resultado = repository
                 .findByOrganizacaoIdAndNomeContainingIgnoreCaseAndStatus(
                         PageRequest.of(0, 10),
                         organizacao.getId(),
-                        "AGRÍCOLA",
+                        "AGRICOLA",
                         StatusEnum.ATIVO
                 );
 
         assertThat(resultado.getContent())
                 .extracting(EmpresaModel::getNome)
-                .containsExactly("Empresa Agrícola");
+                .containsExactly("Empresa Agricola");
     }
 
     @Test
@@ -245,6 +246,129 @@ class EmpresaRepositoryTest {
 
     @Test
     @DisplayName(
+            "Deve verificar documento fiscal existente somente na organizacao informada"
+    )
+    void deveVerificarDocumentoFiscalExistenteSomenteNaOrganizacaoInformada() {
+        var organizacao =
+                criarOrganizacao("Organizacao Principal");
+
+        var outraOrganizacao =
+                criarOrganizacao("Outra Organizacao");
+
+        criarEmpresa(
+                organizacao,
+                "Empresa Exemplo",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10409614000185"
+        );
+
+        boolean existeNaOrganizacao = repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        organizacao.getId(),
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10409614000185",
+                        StatusEnum.ATIVO
+                );
+
+        boolean existeNaOutraOrganizacao = repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        outraOrganizacao.getId(),
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10409614000185",
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existeNaOrganizacao).isTrue();
+        assertThat(existeNaOutraOrganizacao).isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "Deve verificar documento fiscal duplicado desconsiderando o proprio id"
+    )
+    void deveVerificarDocumentoFiscalDuplicadoDesconsiderandoProprioId() {
+        var organizacao =
+                criarOrganizacao("Organizacao Principal");
+
+        var primeira = criarEmpresa(
+                organizacao,
+                "Primeira Empresa",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10409614000185"
+        );
+
+        criarEmpresa(
+                organizacao,
+                "Segunda Empresa",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10248126000133"
+        );
+
+        boolean documentoDeOutraEmpresa = repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        organizacao.getId(),
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10248126000133",
+                        StatusEnum.ATIVO,
+                        primeira.getId()
+                );
+
+        boolean proprioDocumento = repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        organizacao.getId(),
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10409614000185",
+                        StatusEnum.ATIVO,
+                        primeira.getId()
+                );
+
+        assertThat(documentoDeOutraEmpresa).isTrue();
+        assertThat(proprioDocumento).isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "Deve verificar empresa controladora ativa na organizacao"
+    )
+    void deveVerificarEmpresaControladoraAtivaNaOrganizacao() {
+        var organizacao =
+                criarOrganizacao("Organizacao Principal");
+
+        var empresaControladora = criarEmpresa(
+                organizacao,
+                "Empresa Controladora"
+        );
+
+        var empresaControlada = criarEmpresa(
+                organizacao,
+                empresaControladora,
+                "Empresa Controlada"
+        );
+
+        boolean existeControlada = repository
+                .existsByOrganizacaoIdAndIdEmpresaControladoraAndStatus(
+                        organizacao.getId(),
+                        empresaControladora.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        boolean existeComoControladora = repository
+                .existsByOrganizacaoIdAndIdEmpresaControladoraAndStatus(
+                        organizacao.getId(),
+                        empresaControlada.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existeControlada).isTrue();
+        assertThat(existeComoControladora).isFalse();
+    }
+
+    @Test
+    @DisplayName(
             "Deve buscar empresa ativa somente na organizacao informada"
     )
     void deveBuscarEmpresaAtivaSomenteNaOrganizacaoInformada() {
@@ -319,11 +443,71 @@ class EmpresaRepositoryTest {
             OrganizacaoModel organizacao,
             String nome
     ) {
+        return criarEmpresa(
+                organizacao,
+                null,
+                nome
+        );
+    }
+
+    private EmpresaModel criarEmpresa(
+            OrganizacaoModel organizacao,
+            EmpresaModel empresaControladora,
+            String nome
+    ) {
+        return criarEmpresa(
+                organizacao,
+                empresaControladora,
+                nome,
+                TipoDocumentoFiscalEnum.CNPJ,
+                documentoFiscalPorNome(nome)
+        );
+    }
+
+    private EmpresaModel criarEmpresa(
+            OrganizacaoModel organizacao,
+            String nome,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal
+    ) {
+        return criarEmpresa(
+                organizacao,
+                null,
+                nome,
+                tipoDocumentoFiscal,
+                documentoFiscal
+        );
+    }
+
+    private EmpresaModel criarEmpresa(
+            OrganizacaoModel organizacao,
+            EmpresaModel empresaControladora,
+            String nome,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal
+    ) {
         return repository.save(
                 new EmpresaModel(
                         organizacao,
-                        new EmpresaRecord(nome)
+                        empresaControladora,
+                        new EmpresaRecord(
+                                null,
+                                nome,
+                                nome + " Ltda",
+                                "BR",
+                                tipoDocumentoFiscal,
+                                documentoFiscal,
+                                null,
+                                null
+                        )
                 )
+        );
+    }
+
+    private String documentoFiscalPorNome(String nome) {
+        return String.format(
+                "%014d",
+                Math.abs((long) nome.hashCode())
         );
     }
 }

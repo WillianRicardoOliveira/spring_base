@@ -14,6 +14,7 @@ import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacao
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
@@ -94,24 +95,15 @@ class UsuarioEmpresaRepositoryTest {
                         )
                 );
 
-        empresa = empresaRepository.save(
-                new EmpresaModel(
-                        organizacao,
-                        new EmpresaRecord(
-                                "Empresa Exemplo"
-                        )
-                )
+        empresa = criarEmpresa(
+                organizacao,
+                "Empresa Exemplo"
         );
 
-        empresaDeOutraOrganizacao =
-                empresaRepository.save(
-                        new EmpresaModel(
-                                outraOrganizacao,
-                                new EmpresaRecord(
-                                        "Empresa Externa"
-                                )
-                        )
-                );
+        empresaDeOutraOrganizacao = criarEmpresa(
+                outraOrganizacao,
+                "Empresa Externa"
+        );
     }
 
     @Test
@@ -386,6 +378,28 @@ class UsuarioEmpresaRepositoryTest {
         assertThat(existe).isFalse();
     }
 
+    private EmpresaModel criarEmpresa(
+            OrganizacaoModel organizacao,
+            String nome
+    ) {
+        return empresaRepository.save(
+                new EmpresaModel(
+                        organizacao,
+                        null,
+                        new EmpresaRecord(
+                                null,
+                                nome,
+                                nome + " Ltda",
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                documentoFiscalPorNome(nome),
+                                null,
+                                null
+                        )
+                )
+        );
+    }
+
     private UsuarioEmpresaModel criarVinculo(
             UsuarioOrganizacaoModel usuarioOrganizacao,
             EmpresaModel empresa,
@@ -397,6 +411,13 @@ class UsuarioEmpresaRepositoryTest {
                         empresa,
                         todosEstabelecimentos
                 )
+        );
+    }
+
+    private String documentoFiscalPorNome(String nome) {
+        return String.format(
+                "%014d",
+                Math.abs((long) nome.hashCode())
         );
     }
 }

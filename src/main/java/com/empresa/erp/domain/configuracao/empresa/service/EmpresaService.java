@@ -11,12 +11,15 @@ import com.empresa.erp.core.security.service.UsuarioLogadoService;
 import com.empresa.erp.domain.acesso.usuarioEmpresa.repository.UsuarioEmpresaRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.AtualizaEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.DetalheEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.ListaEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.repository.EstabelecimentoRepository;
+import com.empresa.erp.domain.configuracao.pais.repository.PaisRepository;
+import com.empresa.erp.domain.configuracao.paisTipoDocumentoFiscal.repository.PaisTipoDocumentoFiscalRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
@@ -30,28 +33,53 @@ public class EmpresaService {
     private final OrganizacaoRepository organizacaoRepository;
     private final EstabelecimentoRepository estabelecimentoRepository;
     private final UsuarioEmpresaRepository usuarioEmpresaRepository;
+    private final PaisRepository paisRepository;
+    private final PaisTipoDocumentoFiscalRepository
+            paisTipoDocumentoFiscalRepository;
     private final UsuarioLogadoService usuarioLogadoService;
     private final ContextoOrganizacao contextoOrganizacao;
 
     @Transactional
     public EmpresaModel cadastrar(EmpresaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
-        String nome = normalizarNome(dados.nome());
 
-        if (repository.existsByOrganizacaoIdAndNomeIgnoreCaseAndStatus(
+        String nome = normalizarTexto(dados.nome());
+        String pais = normalizarPais(dados.pais());
+        String documentoFiscal =
+                normalizarDocumentoFiscal(dados.documentoFiscal());
+
+        validarNomeDisponivel(
                 idOrganizacao,
-                nome,
-                StatusEnum.ATIVO
-        )) {
-            throw new ValidacaoException("Empresa ja cadastrada.");
-        }
+                nome
+        );
+
+        validarPaisAtivo(pais);
+
+        validarTipoDocumentoFiscalCompativel(
+                pais,
+                dados.tipoDocumentoFiscal()
+        );
+
+        validarDocumentoFiscalDisponivel(
+                idOrganizacao,
+                pais,
+                dados.tipoDocumentoFiscal(),
+                documentoFiscal
+        );
 
         OrganizacaoModel organizacao =
                 organizacaoRepository.getReferenceById(idOrganizacao);
 
+        EmpresaModel empresaControladora =
+                buscarEmpresaControladora(
+                        dados.idEmpresaControladora(),
+                        idOrganizacao
+                );
+
         EmpresaModel empresa = new EmpresaModel(
                 organizacao,
-                new EmpresaRecord(nome)
+                empresaControladora,
+                dados
         );
 
         return repository.save(empresa);
@@ -92,20 +120,46 @@ public class EmpresaService {
     @Transactional
     public DetalheEmpresaRecord atualizar(AtualizaEmpresaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
-        String nome = normalizarNome(dados.nome());
 
         EmpresaModel empresa = buscarEmpresaAtiva(dados.id());
 
-        if (repository.existsByOrganizacaoIdAndNomeIgnoreCaseAndStatusAndIdNot(
+        String nome = normalizarTexto(dados.nome());
+        String pais = normalizarPais(dados.pais());
+        String documentoFiscal =
+                normalizarDocumentoFiscal(dados.documentoFiscal());
+
+        validarNomeDisponivelParaAtualizacao(
                 idOrganizacao,
                 nome,
-                StatusEnum.ATIVO,
                 empresa.getId()
-        )) {
-            throw new ValidacaoException("Empresa ja cadastrada.");
-        }
+        );
 
-        empresa.atualizar(new AtualizaEmpresaRecord(empresa.getId(), nome));
+        validarPaisAtivo(pais);
+
+        validarTipoDocumentoFiscalCompativel(
+                pais,
+                dados.tipoDocumentoFiscal()
+        );
+
+        validarDocumentoFiscalDisponivelParaAtualizacao(
+                idOrganizacao,
+                pais,
+                dados.tipoDocumentoFiscal(),
+                documentoFiscal,
+                empresa.getId()
+        );
+
+        EmpresaModel empresaControladora =
+                buscarEmpresaControladoraParaAtualizacao(
+                        dados.idEmpresaControladora(),
+                        idOrganizacao,
+                        empresa.getId()
+                );
+
+        empresa.atualizar(
+                empresaControladora,
+                dados
+        );
 
         return new DetalheEmpresaRecord(empresa);
     }
@@ -114,10 +168,167 @@ public class EmpresaService {
     public void excluir(Long id) {
         EmpresaModel empresa = buscarEmpresaAtiva(id);
 
+        validarAusenciaDeEmpresasControladas(empresa);
         validarAusenciaDeEstabelecimentos(empresa);
         validarAusenciaDeUsuarios(empresa);
 
         empresa.remover(usuarioLogadoService.getId());
+    }
+
+    private void validarNomeDisponivel(
+            Long idOrganizacao,
+            String nome
+    ) {
+        if (repository.existsByOrganizacaoIdAndNomeIgnoreCaseAndStatus(
+                idOrganizacao,
+                nome,
+                StatusEnum.ATIVO
+        )) {
+            throw new ValidacaoException("Empresa ja cadastrada.");
+        }
+    }
+
+    private void validarNomeDisponivelParaAtualizacao(
+            Long idOrganizacao,
+            String nome,
+            Long idEmpresa
+    ) {
+        if (repository.existsByOrganizacaoIdAndNomeIgnoreCaseAndStatusAndIdNot(
+                idOrganizacao,
+                nome,
+                StatusEnum.ATIVO,
+                idEmpresa
+        )) {
+            throw new ValidacaoException("Empresa ja cadastrada.");
+        }
+    }
+
+    private void validarPaisAtivo(String pais) {
+        if (!paisRepository.existsByCodigoAndStatus(
+                pais,
+                StatusEnum.ATIVO
+        )) {
+            throw new ValidacaoException(
+                    "Pais nao encontrado ou inativo."
+            );
+        }
+    }
+
+    private void validarTipoDocumentoFiscalCompativel(
+            String pais,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal
+    ) {
+        if (
+                tipoDocumentoFiscal == null ||
+                !paisTipoDocumentoFiscalRepository
+                        .existsAtivoPorPaisETipoDocumentoFiscal(
+                                pais,
+                                tipoDocumentoFiscal.name(),
+                                StatusEnum.ATIVO
+                        )
+        ) {
+            throw new ValidacaoException(
+                    "Tipo de documento fiscal nao compativel com o pais informado."
+            );
+        }
+    }
+
+    private void validarDocumentoFiscalDisponivel(
+            Long idOrganizacao,
+            String pais,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal
+    ) {
+        if (repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        idOrganizacao,
+                        pais,
+                        tipoDocumentoFiscal,
+                        documentoFiscal,
+                        StatusEnum.ATIVO
+                )) {
+            throw new ValidacaoException(
+                    "Documento fiscal ja cadastrado para esta organizacao."
+            );
+        }
+    }
+
+    private void validarDocumentoFiscalDisponivelParaAtualizacao(
+            Long idOrganizacao,
+            String pais,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal,
+            Long idEmpresa
+    ) {
+        if (repository
+                .existsByOrganizacaoIdAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        idOrganizacao,
+                        pais,
+                        tipoDocumentoFiscal,
+                        documentoFiscal,
+                        StatusEnum.ATIVO,
+                        idEmpresa
+                )) {
+            throw new ValidacaoException(
+                    "Documento fiscal ja cadastrado para esta organizacao."
+            );
+        }
+    }
+
+    private EmpresaModel buscarEmpresaControladora(
+            Long idEmpresaControladora,
+            Long idOrganizacao
+    ) {
+        if (idEmpresaControladora == null) {
+            return null;
+        }
+
+        return repository
+                .findByIdAndOrganizacaoIdAndStatus(
+                        idEmpresaControladora,
+                        idOrganizacao,
+                        StatusEnum.ATIVO
+                )
+                .orElseThrow(() ->
+                        new ValidacaoException(
+                                "Empresa controladora nao encontrada ou removida."
+                        )
+                );
+    }
+
+    private EmpresaModel buscarEmpresaControladoraParaAtualizacao(
+            Long idEmpresaControladora,
+            Long idOrganizacao,
+            Long idEmpresa
+    ) {
+        if (idEmpresaControladora == null) {
+            return null;
+        }
+
+        if (idEmpresaControladora.equals(idEmpresa)) {
+            throw new ValidacaoException(
+                    "Empresa nao pode ser controladora dela mesma."
+            );
+        }
+
+        return buscarEmpresaControladora(
+                idEmpresaControladora,
+                idOrganizacao
+        );
+    }
+
+    private void validarAusenciaDeEmpresasControladas(
+            EmpresaModel empresa
+    ) {
+        if (repository.existsByOrganizacaoIdAndIdEmpresaControladoraAndStatus(
+                empresa.getOrganizacao().getId(),
+                empresa.getId(),
+                StatusEnum.ATIVO
+        )) {
+            throw new ValidacaoException(
+                    "Empresa possui empresas controladas ativas e nao pode ser removida."
+            );
+        }
     }
 
     private void validarAusenciaDeEstabelecimentos(EmpresaModel empresa) {
@@ -158,9 +369,23 @@ public class EmpresaService {
                 );
     }
 
-    private String normalizarNome(String nome) {
-        return nome == null
+    private String normalizarTexto(String texto) {
+        return texto == null
                 ? null
-                : nome.trim().replaceAll("\\s+", " ");
+                : texto.trim().replaceAll("\\s+", " ");
+    }
+
+    private String normalizarPais(String pais) {
+        String paisNormalizado = normalizarTexto(pais);
+
+        return paisNormalizado == null
+                ? null
+                : paisNormalizado.toUpperCase();
+    }
+
+    private String normalizarDocumentoFiscal(String documentoFiscal) {
+        return documentoFiscal == null
+                ? null
+                : documentoFiscal.replaceAll("\\D", "");
     }
 }

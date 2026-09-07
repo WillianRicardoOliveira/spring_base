@@ -8,6 +8,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
@@ -99,8 +100,16 @@ class EstabelecimentoResponseRecordsTest {
 
         var empresa = new EmpresaModel(
                 organizacao,
+                null,
                 new EmpresaRecord(
-                        "Empresa Exemplo"
+                        null,
+                        "Empresa Exemplo",
+                        "Empresa Exemplo Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10.409.614/0001-85",
+                        null,
+                        null
                 )
         );
 

@@ -344,9 +344,8 @@ ON usuario_perfil (
     id_perfil
 );
 
-CREATE TABLE empresa (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    id_organizacao BIGINT NOT NULL,
+CREATE TABLE pais (
+    codigo CHAR(2) NOT NULL,
     nome VARCHAR(100) NOT NULL,
     status TINYINT NOT NULL DEFAULT 0,
     criado_em DATETIME,
@@ -355,10 +354,163 @@ CREATE TABLE empresa (
     atualizado_por BIGINT,
     removido_em DATETIME,
     removido_por BIGINT,
+    PRIMARY KEY (codigo),
+    CONSTRAINT uk_pais_nome
+        UNIQUE (nome)
+);
+
+CREATE INDEX idx_pais_nome_status
+ON pais (
+    nome,
+    status
+);
+
+INSERT INTO pais (
+    codigo,
+    nome,
+    status
+) VALUES
+(
+    'BR',
+    'Brasil',
+    0
+),
+(
+    'PY',
+    'Paraguai',
+    0
+);
+
+CREATE TABLE tipo_documento_fiscal (
+    codigo VARCHAR(30) NOT NULL,
+    nome VARCHAR(100) NOT NULL,
+    status TINYINT NOT NULL DEFAULT 0,
+    criado_em DATETIME,
+    criado_por BIGINT,
+    atualizado_em DATETIME,
+    atualizado_por BIGINT,
+    removido_em DATETIME,
+    removido_por BIGINT,
+    PRIMARY KEY (codigo),
+    CONSTRAINT uk_tipo_documento_fiscal_nome
+        UNIQUE (nome)
+);
+
+CREATE INDEX idx_tipo_documento_fiscal_nome_status
+ON tipo_documento_fiscal (
+    nome,
+    status
+);
+
+INSERT INTO tipo_documento_fiscal (
+    codigo,
+    nome,
+    status
+) VALUES
+(
+    'CNPJ',
+    'CNPJ',
+    0
+),
+(
+    'RUC',
+    'RUC',
+    0
+);
+
+CREATE TABLE pais_tipo_documento_fiscal (
+    pais CHAR(2) NOT NULL,
+    tipo_documento_fiscal VARCHAR(30) NOT NULL,
+    status TINYINT NOT NULL DEFAULT 0,
+    criado_em DATETIME,
+    criado_por BIGINT,
+    atualizado_em DATETIME,
+    atualizado_por BIGINT,
+    removido_em DATETIME,
+    removido_por BIGINT,
+    PRIMARY KEY (
+        pais,
+        tipo_documento_fiscal
+    ),
+    CONSTRAINT fk_pais_tipo_documento_fiscal_pais
+        FOREIGN KEY (pais)
+        REFERENCES pais (codigo),
+    CONSTRAINT fk_pais_tipo_documento_fiscal_tipo
+        FOREIGN KEY (tipo_documento_fiscal)
+        REFERENCES tipo_documento_fiscal (codigo)
+);
+
+CREATE INDEX idx_pais_tipo_documento_fiscal_tipo_status
+ON pais_tipo_documento_fiscal (
+    tipo_documento_fiscal,
+    status
+);
+
+INSERT INTO pais_tipo_documento_fiscal (
+    pais,
+    tipo_documento_fiscal,
+    status
+) VALUES
+(
+    'BR',
+    'CNPJ',
+    0
+),
+(
+    'PY',
+    'RUC',
+    0
+);
+
+CREATE TABLE empresa (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    id_organizacao BIGINT NOT NULL,
+    id_empresa_controladora BIGINT,
+    nome VARCHAR(100) NOT NULL,
+    razao_social VARCHAR(150) NOT NULL,
+    pais CHAR(2) NOT NULL,
+    tipo_documento_fiscal VARCHAR(30) NOT NULL,
+    documento_fiscal VARCHAR(30) NOT NULL,
+    inscricao_estadual VARCHAR(30),
+    inscricao_municipal VARCHAR(30),
+    status TINYINT NOT NULL DEFAULT 0,
+    criado_em DATETIME,
+    criado_por BIGINT,
+    atualizado_em DATETIME,
+    atualizado_por BIGINT,
+    removido_em DATETIME,
+    removido_por BIGINT,
     PRIMARY KEY (id),
+    CONSTRAINT uk_empresa_organizacao_id
+        UNIQUE (
+            id_organizacao,
+            id
+        ),
+    CONSTRAINT uk_empresa_organizacao_documento_fiscal
+        UNIQUE (
+            id_organizacao,
+            pais,
+            tipo_documento_fiscal,
+            documento_fiscal
+        ),
     CONSTRAINT fk_empresa_organizacao
         FOREIGN KEY (id_organizacao)
-        REFERENCES organizacao (id)
+        REFERENCES organizacao (id),
+    CONSTRAINT fk_empresa_pais
+        FOREIGN KEY (pais)
+        REFERENCES pais (codigo),
+    CONSTRAINT fk_empresa_tipo_documento_fiscal
+        FOREIGN KEY (tipo_documento_fiscal)
+        REFERENCES tipo_documento_fiscal (codigo),
+    CONSTRAINT fk_empresa_pais_tipo_documento_fiscal
+        FOREIGN KEY (
+            pais,
+            tipo_documento_fiscal
+        )
+        REFERENCES pais_tipo_documento_fiscal (
+            pais,
+            tipo_documento_fiscal
+        )
 );
 
 CREATE INDEX idx_empresa_organizacao_nome_status
@@ -367,6 +519,24 @@ ON empresa (
     nome,
     status
 );
+
+CREATE INDEX idx_empresa_controladora_status
+ON empresa (
+    id_organizacao,
+    id_empresa_controladora,
+    status
+);
+
+ALTER TABLE empresa
+ADD CONSTRAINT fk_empresa_controladora
+    FOREIGN KEY (
+        id_organizacao,
+        id_empresa_controladora
+    )
+    REFERENCES empresa (
+        id_organizacao,
+        id
+    );
 
 CREATE TABLE estabelecimento (
     id BIGINT NOT NULL AUTO_INCREMENT,

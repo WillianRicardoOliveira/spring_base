@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.AtualizaEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.DetalheEmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
@@ -66,7 +67,7 @@ class EmpresaControllerTest {
     void deveCadastrarEmpresaERetornarStatus201()
             throws Exception {
         var dados =
-                new EmpresaRecord("Empresa Exemplo");
+                criarEmpresaRecord("Empresa Exemplo");
 
         var empresa = criarEmpresa(
                 1L,
@@ -101,6 +102,22 @@ class EmpresaControllerTest {
                                 .value("Empresa Exemplo")
                 )
                 .andExpect(
+                        jsonPath("$.razaoSocial")
+                                .value("Empresa Exemplo Ltda")
+                )
+                .andExpect(
+                        jsonPath("$.pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.documentoFiscal")
+                                .value("10409614000185")
+                )
+                .andExpect(
                         jsonPath("$.status")
                                 .value("ATIVO")
                 );
@@ -110,7 +127,7 @@ class EmpresaControllerTest {
     @DisplayName("Deve rejeitar cadastro com nome em branco")
     void deveRejeitarCadastroComNomeEmBranco()
             throws Exception {
-        var dados = new EmpresaRecord("");
+        var dados = criarEmpresaRecord("");
 
         mockMvc.perform(
                         post("/configuracao/empresa")
@@ -131,7 +148,7 @@ class EmpresaControllerTest {
     void deveRejeitarCadastroComNomeAcimaDoLimite()
             throws Exception {
         var dados =
-                new EmpresaRecord("A".repeat(101));
+                criarEmpresaRecord("A".repeat(101));
 
         mockMvc.perform(
                         post("/configuracao/empresa")
@@ -151,10 +168,9 @@ class EmpresaControllerTest {
     @DisplayName("Deve listar empresas")
     void deveListarEmpresas() throws Exception {
         var lista = List.of(
-                new ListaEmpresaRecord(
+                criarListaEmpresaRecord(
                         1L,
-                        "Empresa Exemplo",
-                        StatusEnum.ATIVO
+                        "Empresa Exemplo"
                 )
         );
 
@@ -180,6 +196,22 @@ class EmpresaControllerTest {
                 .andExpect(
                         jsonPath("$.content[0].nome")
                                 .value("Empresa Exemplo")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].razaoSocial")
+                                .value("Empresa Exemplo Ltda")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].documentoFiscal")
+                                .value("10409614000185")
                 );
 
         verify(service).listar(
@@ -193,10 +225,9 @@ class EmpresaControllerTest {
     void deveListarEmpresasComFiltro()
             throws Exception {
         var lista = List.of(
-                new ListaEmpresaRecord(
+                criarListaEmpresaRecord(
                         1L,
-                        "Empresa Exemplo",
-                        StatusEnum.ATIVO
+                        "Empresa Exemplo"
                 )
         );
 
@@ -229,10 +260,9 @@ class EmpresaControllerTest {
     @Test
     @DisplayName("Deve detalhar empresa")
     void deveDetalharEmpresa() throws Exception {
-        var detalhe = new DetalheEmpresaRecord(
+        var detalhe = criarDetalheEmpresaRecord(
                 1L,
-                "Empresa Exemplo",
-                StatusEnum.ATIVO
+                "Empresa Exemplo"
         );
 
         when(service.detalhar(1L))
@@ -248,6 +278,22 @@ class EmpresaControllerTest {
                                 .value("Empresa Exemplo")
                 )
                 .andExpect(
+                        jsonPath("$.razaoSocial")
+                                .value("Empresa Exemplo Ltda")
+                )
+                .andExpect(
+                        jsonPath("$.pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.documentoFiscal")
+                                .value("10409614000185")
+                )
+                .andExpect(
                         jsonPath("$.status")
                                 .value("ATIVO")
                 );
@@ -256,15 +302,14 @@ class EmpresaControllerTest {
     @Test
     @DisplayName("Deve atualizar empresa")
     void deveAtualizarEmpresa() throws Exception {
-        var dados = new AtualizaEmpresaRecord(
+        var dados = criarAtualizaEmpresaRecord(
                 1L,
                 "Empresa Atualizada"
         );
 
-        var detalhe = new DetalheEmpresaRecord(
+        var detalhe = criarDetalheEmpresaRecord(
                 1L,
-                "Empresa Atualizada",
-                StatusEnum.ATIVO
+                "Empresa Atualizada"
         );
 
         when(service.atualizar(
@@ -291,10 +336,10 @@ class EmpresaControllerTest {
     }
 
     @Test
-    @DisplayName("Deve rejeitar atualização sem id")
+    @DisplayName("Deve rejeitar atualizacao sem id")
     void deveRejeitarAtualizacaoSemId()
             throws Exception {
-        var dados = new AtualizaEmpresaRecord(
+        var dados = criarAtualizaEmpresaRecord(
                 null,
                 "Empresa Atualizada"
         );
@@ -314,11 +359,14 @@ class EmpresaControllerTest {
     }
 
     @Test
-    @DisplayName("Deve rejeitar atualização com nome em branco")
+    @DisplayName("Deve rejeitar atualizacao com nome em branco")
     void deveRejeitarAtualizacaoComNomeEmBranco()
             throws Exception {
         var dados =
-                new AtualizaEmpresaRecord(1L, "");
+                criarAtualizaEmpresaRecord(
+                        1L,
+                        ""
+                );
 
         mockMvc.perform(
                         put("/configuracao/empresa")
@@ -363,7 +411,8 @@ class EmpresaControllerTest {
 
         var empresa = new EmpresaModel(
                 organizacao,
-                new EmpresaRecord(nome)
+                null,
+                criarEmpresaRecord(nome)
         );
 
         ReflectionTestUtils.setField(
@@ -373,5 +422,71 @@ class EmpresaControllerTest {
         );
 
         return empresa;
+    }
+
+    private EmpresaRecord criarEmpresaRecord(String nome) {
+        return new EmpresaRecord(
+                null,
+                nome,
+                nome + " Ltda",
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10.409.614/0001-85",
+                null,
+                null
+        );
+    }
+
+    private AtualizaEmpresaRecord criarAtualizaEmpresaRecord(
+            Long id,
+            String nome
+    ) {
+        return new AtualizaEmpresaRecord(
+                id,
+                null,
+                nome,
+                nome + " Ltda",
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10.409.614/0001-85",
+                null,
+                null
+        );
+    }
+
+    private ListaEmpresaRecord criarListaEmpresaRecord(
+            Long id,
+            String nome
+    ) {
+        return new ListaEmpresaRecord(
+                id,
+                null,
+                null,
+                nome,
+                nome + " Ltda",
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10409614000185",
+                StatusEnum.ATIVO
+        );
+    }
+
+    private DetalheEmpresaRecord criarDetalheEmpresaRecord(
+            Long id,
+            String nome
+    ) {
+        return new DetalheEmpresaRecord(
+                id,
+                null,
+                null,
+                nome,
+                nome + " Ltda",
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "10409614000185",
+                null,
+                null,
+                StatusEnum.ATIVO
+        );
     }
 }

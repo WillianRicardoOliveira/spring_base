@@ -8,6 +8,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 
 class EmpresaResponseRecordsTest {
@@ -26,14 +27,64 @@ class EmpresaResponseRecordsTest {
         assertThat(detalhe.id())
                 .isEqualTo(1L);
 
+        assertThat(detalhe.idEmpresaControladora())
+                .isNull();
+
+        assertThat(detalhe.empresaControladora())
+                .isNull();
+
         assertThat(detalhe.nome())
                 .isEqualTo("Empresa Exemplo");
 
+        assertThat(detalhe.razaoSocial())
+                .isEqualTo("Empresa Exemplo Ltda");
+
+        assertThat(detalhe.pais())
+                .isEqualTo("BR");
+
+        assertThat(detalhe.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(detalhe.documentoFiscal())
+                .isEqualTo("10409614000185");
+
         assertThat(detalhe.status())
                 .isEqualTo(StatusEnum.ATIVO);
-        
+
         assertThat(detalhe.auditoria())
-        		.isNotNull();
+                .isNotNull();
+    }
+
+    @Test
+    @DisplayName("Deve criar detalhe da empresa com empresa controladora")
+    void deveCriarDetalheDaEmpresaComEmpresaControladora() {
+        var organizacao =
+                criarOrganizacao();
+
+        var empresaControladora =
+                criarEmpresa(
+                        10L,
+                        organizacao,
+                        null,
+                        "Empresa Controladora"
+                );
+
+        var empresa =
+                criarEmpresa(
+                        2L,
+                        organizacao,
+                        empresaControladora,
+                        "Empresa Controlada"
+                );
+
+        var detalhe =
+                new DetalheEmpresaRecord(empresa);
+
+        assertThat(detalhe.idEmpresaControladora())
+                .isEqualTo(10L);
+
+        assertThat(detalhe.empresaControladora())
+                .isEqualTo("Empresa Controladora");
     }
 
     @Test
@@ -50,11 +101,61 @@ class EmpresaResponseRecordsTest {
         assertThat(lista.id())
                 .isEqualTo(2L);
 
+        assertThat(lista.idEmpresaControladora())
+                .isNull();
+
+        assertThat(lista.empresaControladora())
+                .isNull();
+
         assertThat(lista.nome())
                 .isEqualTo("Segunda Empresa");
 
+        assertThat(lista.razaoSocial())
+                .isEqualTo("Segunda Empresa Ltda");
+
+        assertThat(lista.pais())
+                .isEqualTo("BR");
+
+        assertThat(lista.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(lista.documentoFiscal())
+                .isEqualTo("10409614000185");
+
         assertThat(lista.status())
                 .isEqualTo(StatusEnum.ATIVO);
+    }
+
+    @Test
+    @DisplayName("Deve criar item de listagem com empresa controladora")
+    void deveCriarItemDeListagemComEmpresaControladora() {
+        var organizacao =
+                criarOrganizacao();
+
+        var empresaControladora =
+                criarEmpresa(
+                        10L,
+                        organizacao,
+                        null,
+                        "Empresa Controladora"
+                );
+
+        var empresa =
+                criarEmpresa(
+                        2L,
+                        organizacao,
+                        empresaControladora,
+                        "Empresa Controlada"
+                );
+
+        var lista =
+                new ListaEmpresaRecord(empresa);
+
+        assertThat(lista.idEmpresaControladora())
+                .isEqualTo(10L);
+
+        assertThat(lista.empresaControladora())
+                .isEqualTo("Empresa Controladora");
     }
 
     @Test
@@ -95,6 +196,45 @@ class EmpresaResponseRecordsTest {
             Long id,
             String nome
     ) {
+        return criarEmpresa(
+                id,
+                criarOrganizacao(),
+                null,
+                nome
+        );
+    }
+
+    private EmpresaModel criarEmpresa(
+            Long id,
+            OrganizacaoModel organizacao,
+            EmpresaModel empresaControladora,
+            String nome
+    ) {
+        var empresa = new EmpresaModel(
+                organizacao,
+                empresaControladora,
+                new EmpresaRecord(
+                        null,
+                        nome,
+                        nome + " Ltda",
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "10.409.614/0001-85",
+                        null,
+                        null
+                )
+        );
+
+        ReflectionTestUtils.setField(
+                empresa,
+                "id",
+                id
+        );
+
+        return empresa;
+    }
+
+    private OrganizacaoModel criarOrganizacao() {
         var organizacao =
                 new OrganizacaoModel(
                         "Organizacao Principal"
@@ -106,17 +246,6 @@ class EmpresaResponseRecordsTest {
                 1L
         );
 
-        var empresa = new EmpresaModel(
-                organizacao,
-                new EmpresaRecord(nome)
-        );
-
-        ReflectionTestUtils.setField(
-                empresa,
-                "id",
-                id
-        );
-
-        return empresa;
+        return organizacao;
     }
 }
