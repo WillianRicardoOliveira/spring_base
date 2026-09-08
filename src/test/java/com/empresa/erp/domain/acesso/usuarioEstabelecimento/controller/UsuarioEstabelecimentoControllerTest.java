@@ -38,6 +38,8 @@ import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
+import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
@@ -348,7 +350,16 @@ class UsuarioEstabelecimentoControllerTest {
 
         var estabelecimento = new EstabelecimentoModel(
                 empresa,
-                "Filial Curitiba"
+                new EstabelecimentoRecord(
+                        empresa.getId(),
+                        "Filial Curitiba",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        null,
+                        null
+                )
         );
 
         ReflectionTestUtils.setField(

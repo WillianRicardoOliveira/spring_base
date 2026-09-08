@@ -3,7 +3,9 @@ package com.empresa.erp.domain.configuracao.estabelecimento.model;
 import com.empresa.erp.domain.base.model.AuditoriaModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.AtualizaEstabelecimentoRecord;
+import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -40,21 +42,59 @@ public class EstabelecimentoModel extends AuditoriaModel {
     @Column(nullable = false, length = 100)
     private String nome;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private TipoEstabelecimentoEnum tipo;
+
+    @Column(nullable = false, length = 2)
+    private String pais;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_documento_fiscal", length = 30)
+    private TipoDocumentoFiscalEnum tipoDocumentoFiscal;
+
+    @Column(name = "documento_fiscal", length = 30)
+    private String documentoFiscal;
+
+    @Column(name = "inscricao_estadual", length = 30)
+    private String inscricaoEstadual;
+
+    @Column(name = "inscricao_municipal", length = 30)
+    private String inscricaoMunicipal;
+
     @Enumerated(EnumType.ORDINAL)
     @Column(nullable = false)
     private StatusEnum status;
 
     public EstabelecimentoModel(
             EmpresaModel empresa,
-            String nome
+            EstabelecimentoRecord dados
     ) {
         this.empresa = empresa;
-        this.nome = normalizarNome(nome);
+        this.nome = normalizarTexto(dados.nome());
+        this.tipo = dados.tipo();
+        this.pais = normalizarPais(dados.pais());
+        this.tipoDocumentoFiscal = dados.tipoDocumentoFiscal();
+        this.documentoFiscal =
+                normalizarDocumentoFiscalOpcional(dados.documentoFiscal());
+        this.inscricaoEstadual =
+                normalizarTextoOpcional(dados.inscricaoEstadual());
+        this.inscricaoMunicipal =
+                normalizarTextoOpcional(dados.inscricaoMunicipal());
         this.status = StatusEnum.ATIVO;
     }
 
     public void atualizar(AtualizaEstabelecimentoRecord dados) {
-        this.nome = normalizarNome(dados.nome());
+        this.nome = normalizarTexto(dados.nome());
+        this.tipo = dados.tipo();
+        this.pais = normalizarPais(dados.pais());
+        this.tipoDocumentoFiscal = dados.tipoDocumentoFiscal();
+        this.documentoFiscal =
+                normalizarDocumentoFiscalOpcional(dados.documentoFiscal());
+        this.inscricaoEstadual =
+                normalizarTextoOpcional(dados.inscricaoEstadual());
+        this.inscricaoMunicipal =
+                normalizarTextoOpcional(dados.inscricaoMunicipal());
     }
 
     public void inativar() {
@@ -66,9 +106,39 @@ public class EstabelecimentoModel extends AuditoriaModel {
         registrarRemocao(idUsuario);
     }
 
-    private String normalizarNome(String nome) {
-        return nome == null
+    private String normalizarTexto(String texto) {
+        return texto == null
                 ? null
-                : nome.trim().replaceAll("\\s+", " ");
+                : texto.trim().replaceAll("\\s+", " ");
+    }
+
+    private String normalizarTextoOpcional(String texto) {
+        String textoNormalizado = normalizarTexto(texto);
+
+        return textoNormalizado == null || textoNormalizado.isBlank()
+                ? null
+                : textoNormalizado;
+    }
+
+    private String normalizarPais(String pais) {
+        String paisNormalizado = normalizarTexto(pais);
+
+        return paisNormalizado == null
+                ? null
+                : paisNormalizado.toUpperCase();
+    }
+
+    private String normalizarDocumentoFiscalOpcional(
+            String documentoFiscal
+    ) {
+        String documentoFiscalNormalizado =
+                documentoFiscal == null
+                        ? null
+                        : documentoFiscal.replaceAll("\\D", "");
+
+        return documentoFiscalNormalizado == null ||
+                documentoFiscalNormalizado.isBlank()
+                ? null
+                : documentoFiscalNormalizado;
     }
 }

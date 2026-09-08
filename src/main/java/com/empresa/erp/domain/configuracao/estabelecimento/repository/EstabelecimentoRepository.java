@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
+import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
 
 public interface EstabelecimentoRepository
@@ -59,6 +60,25 @@ public interface EstabelecimentoRepository
                     Long id
             );
 
+    boolean
+            existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                    EmpresaModel empresa,
+                    String pais,
+                    TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+                    String documentoFiscal,
+                    StatusEnum status
+            );
+
+    boolean
+            existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                    EmpresaModel empresa,
+                    String pais,
+                    TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+                    String documentoFiscal,
+                    StatusEnum status,
+                    Long id
+            );
+
     boolean existsByEmpresaIdAndStatus(
             Long idEmpresa,
             StatusEnum status
@@ -67,6 +87,14 @@ public interface EstabelecimentoRepository
     Optional<EstabelecimentoModel>
             findByIdAndEmpresaOrganizacaoIdAndStatus(
                     Long id,
+                    Long idOrganizacao,
+                    StatusEnum status
+            );
+
+    Optional<EstabelecimentoModel>
+            findByIdAndEmpresaIdAndEmpresaOrganizacaoIdAndStatus(
+                    Long id,
+                    Long idEmpresa,
                     Long idOrganizacao,
                     StatusEnum status
             );

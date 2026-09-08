@@ -35,6 +35,8 @@ import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
+import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.repository.EstabelecimentoRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -563,7 +565,16 @@ class UsuarioEstabelecimentoServiceTest {
     ) {
         var estabelecimento = new EstabelecimentoModel(
                 empresa,
-                nome
+                new EstabelecimentoRecord(
+                        empresa.getId(),
+                        nome,
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        documentoFiscalPorNome(nome),
+                        null,
+                        null
+                )
         );
 
         ReflectionTestUtils.setField(
@@ -608,6 +619,9 @@ class UsuarioEstabelecimentoServiceTest {
     }
 
     private String documentoFiscalPorNome(String nome) {
-        return String.format("%014d", Math.abs((long) nome.hashCode()));
+        return String.format(
+                "%014d",
+                Math.abs((long) nome.hashCode())
+        );
     }
 }

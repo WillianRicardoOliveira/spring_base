@@ -542,6 +542,12 @@ CREATE TABLE estabelecimento (
     id BIGINT NOT NULL AUTO_INCREMENT,
     id_empresa BIGINT NOT NULL,
     nome VARCHAR(100) NOT NULL,
+    tipo VARCHAR(30) NOT NULL,
+    pais CHAR(2) NOT NULL,
+    tipo_documento_fiscal VARCHAR(30),
+    documento_fiscal VARCHAR(30),
+    inscricao_estadual VARCHAR(30),
+    inscricao_municipal VARCHAR(30),
     status TINYINT NOT NULL DEFAULT 0,
     criado_em DATETIME,
     criado_por BIGINT,
@@ -550,9 +556,36 @@ CREATE TABLE estabelecimento (
     removido_em DATETIME,
     removido_por BIGINT,
     PRIMARY KEY (id),
+    CONSTRAINT uk_estabelecimento_empresa_id
+        UNIQUE (
+            id_empresa,
+            id
+        ),
+    CONSTRAINT uk_estabelecimento_empresa_documento_fiscal
+        UNIQUE (
+            id_empresa,
+            pais,
+            tipo_documento_fiscal,
+            documento_fiscal
+        ),
     CONSTRAINT fk_estabelecimento_empresa
         FOREIGN KEY (id_empresa)
-        REFERENCES empresa (id)
+        REFERENCES empresa (id),
+    CONSTRAINT fk_estabelecimento_pais
+        FOREIGN KEY (pais)
+        REFERENCES pais (codigo),
+    CONSTRAINT fk_estabelecimento_tipo_documento_fiscal
+        FOREIGN KEY (tipo_documento_fiscal)
+        REFERENCES tipo_documento_fiscal (codigo),
+    CONSTRAINT fk_estabelecimento_pais_tipo_documento_fiscal
+        FOREIGN KEY (
+            pais,
+            tipo_documento_fiscal
+        )
+        REFERENCES pais_tipo_documento_fiscal (
+            pais,
+            tipo_documento_fiscal
+        )
 );
 
 CREATE INDEX idx_estabelecimento_empresa_nome_status
@@ -560,6 +593,20 @@ ON estabelecimento (
     id_empresa,
     nome,
     status
+);
+
+CREATE INDEX idx_estabelecimento_empresa_tipo_status
+ON estabelecimento (
+    id_empresa,
+    tipo,
+    status
+);
+
+CREATE INDEX idx_estabelecimento_documento_fiscal
+ON estabelecimento (
+    pais,
+    tipo_documento_fiscal,
+    documento_fiscal
 );
 
 CREATE TABLE usuario_empresa (

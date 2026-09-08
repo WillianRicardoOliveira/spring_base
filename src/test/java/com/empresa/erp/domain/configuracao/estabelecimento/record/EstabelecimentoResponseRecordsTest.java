@@ -11,6 +11,7 @@ import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 
 class EstabelecimentoResponseRecordsTest {
@@ -37,11 +38,53 @@ class EstabelecimentoResponseRecordsTest {
         assertThat(detalhe.nome())
                 .isEqualTo("Filial Curitiba");
 
+        assertThat(detalhe.tipo())
+                .isEqualTo(TipoEstabelecimentoEnum.FILIAL);
+
+        assertThat(detalhe.pais())
+                .isEqualTo("BR");
+
+        assertThat(detalhe.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(detalhe.documentoFiscal())
+                .isEqualTo("12345678000199");
+
+        assertThat(detalhe.inscricaoEstadual())
+                .isEqualTo("9046329101");
+
+        assertThat(detalhe.inscricaoMunicipal())
+                .isEqualTo("123456");
+
         assertThat(detalhe.status())
                 .isEqualTo(StatusEnum.ATIVO);
 
         assertThat(detalhe.auditoria())
                 .isNotNull();
+    }
+
+    @Test
+    @DisplayName("Deve criar detalhe sem documento fiscal")
+    void deveCriarDetalheSemDocumentoFiscal() {
+        var estabelecimento =
+                criarEstabelecimentoSemDocumentoFiscal();
+
+        var detalhe =
+                new DetalheEstabelecimentoRecord(
+                        estabelecimento
+                );
+
+        assertThat(detalhe.tipoDocumentoFiscal())
+                .isNull();
+
+        assertThat(detalhe.documentoFiscal())
+                .isNull();
+
+        assertThat(detalhe.inscricaoEstadual())
+                .isNull();
+
+        assertThat(detalhe.inscricaoMunicipal())
+                .isNull();
     }
 
     @Test
@@ -66,6 +109,18 @@ class EstabelecimentoResponseRecordsTest {
         assertThat(lista.nome())
                 .isEqualTo("Filial Curitiba");
 
+        assertThat(lista.tipo())
+                .isEqualTo(TipoEstabelecimentoEnum.FILIAL);
+
+        assertThat(lista.pais())
+                .isEqualTo("BR");
+
+        assertThat(lista.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(lista.documentoFiscal())
+                .isEqualTo("12345678000199");
+
         assertThat(lista.status())
                 .isEqualTo(StatusEnum.ATIVO);
     }
@@ -87,6 +142,54 @@ class EstabelecimentoResponseRecordsTest {
     }
 
     private EstabelecimentoModel criarEstabelecimento() {
+        var estabelecimento = new EstabelecimentoModel(
+                criarEmpresa(),
+                new EstabelecimentoRecord(
+                        1L,
+                        "Filial Curitiba",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12.345.678/0001-99",
+                        "9046329101",
+                        "123456"
+                )
+        );
+
+        ReflectionTestUtils.setField(
+                estabelecimento,
+                "id",
+                2L
+        );
+
+        return estabelecimento;
+    }
+
+    private EstabelecimentoModel criarEstabelecimentoSemDocumentoFiscal() {
+        var estabelecimento = new EstabelecimentoModel(
+                criarEmpresa(),
+                new EstabelecimentoRecord(
+                        1L,
+                        "Deposito Central",
+                        TipoEstabelecimentoEnum.UNIDADE,
+                        "BR",
+                        null,
+                        null,
+                        null,
+                        null
+                )
+        );
+
+        ReflectionTestUtils.setField(
+                estabelecimento,
+                "id",
+                3L
+        );
+
+        return estabelecimento;
+    }
+
+    private EmpresaModel criarEmpresa() {
         var organizacao =
                 new OrganizacaoModel(
                         "Organizacao Principal"
@@ -119,17 +222,6 @@ class EstabelecimentoResponseRecordsTest {
                 1L
         );
 
-        var estabelecimento = new EstabelecimentoModel(
-                empresa,
-                "Filial Curitiba"
-        );
-
-        ReflectionTestUtils.setField(
-                estabelecimento,
-                "id",
-                2L
-        );
-
-        return estabelecimento;
+        return empresa;
     }
 }

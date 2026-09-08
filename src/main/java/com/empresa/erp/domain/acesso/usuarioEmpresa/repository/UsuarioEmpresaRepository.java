@@ -82,6 +82,44 @@ public interface UsuarioEmpresaRepository
                     StatusEnum status
             );
 
+    @EntityGraph(
+            attributePaths = {
+                    "usuarioOrganizacao.usuario",
+                    "empresa"
+            }
+    )
+    @Query("""
+            SELECT usuarioEmpresa
+            FROM UsuarioEmpresaModel usuarioEmpresa
+            WHERE usuarioEmpresa.usuarioOrganizacao.usuario.id =
+                    :idUsuario
+              AND usuarioEmpresa.usuarioOrganizacao.organizacao.id =
+                    :idOrganizacao
+              AND usuarioEmpresa.empresa.id = :idEmpresa
+              AND usuarioEmpresa.empresa.organizacao.id =
+                    :idOrganizacao
+              AND usuarioEmpresa.usuarioOrganizacao.status =
+                    :status
+              AND usuarioEmpresa.usuarioOrganizacao.usuario.status =
+                    :status
+              AND usuarioEmpresa.empresa.status = :status
+              AND usuarioEmpresa.status = :status
+            """)
+    Optional<UsuarioEmpresaModel>
+            buscarAcessoOperacionalEmpresa(
+                    @Param("idUsuario")
+                    Long idUsuario,
+
+                    @Param("idOrganizacao")
+                    Long idOrganizacao,
+
+                    @Param("idEmpresa")
+                    Long idEmpresa,
+
+                    @Param("status")
+                    StatusEnum status
+            );
+
     boolean existsByEmpresaIdAndStatus(
             Long idEmpresa,
             StatusEnum status

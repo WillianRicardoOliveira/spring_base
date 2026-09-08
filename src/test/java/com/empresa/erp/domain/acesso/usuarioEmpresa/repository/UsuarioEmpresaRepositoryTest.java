@@ -378,6 +378,90 @@ class UsuarioEmpresaRepositoryTest {
         assertThat(existe).isFalse();
     }
 
+    @Test
+    @DisplayName(
+            "Deve buscar acesso operacional a empresa"
+    )
+    void deveBuscarAcessoOperacionalAEmpresa() {
+        var vinculo = criarVinculo(
+                usuarioOrganizacao,
+                empresa,
+                false
+        );
+
+        var resultado =
+                repository.buscarAcessoOperacionalEmpresa(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        empresa.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado)
+                .isPresent();
+
+        assertThat(resultado.get().getId())
+                .isEqualTo(vinculo.getId());
+
+        assertThat(resultado.get().getEmpresa().getId())
+                .isEqualTo(empresa.getId());
+
+        assertThat(resultado.get()
+                .getUsuarioOrganizacao()
+                .getUsuario()
+                .getId())
+                .isEqualTo(usuario.getId());
+    }
+
+    @Test
+    @DisplayName(
+            "Nao deve buscar acesso operacional de outra organizacao"
+    )
+    void naoDeveBuscarAcessoOperacionalDeOutraOrganizacao() {
+        criarVinculo(
+                usuarioOrganizacaoDeOutraOrganizacao,
+                empresaDeOutraOrganizacao,
+                false
+        );
+
+        var resultado =
+                repository.buscarAcessoOperacionalEmpresa(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        empresaDeOutraOrganizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado)
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName(
+            "Nao deve buscar acesso operacional inativo"
+    )
+    void naoDeveBuscarAcessoOperacionalInativo() {
+        var vinculo = criarVinculo(
+                usuarioOrganizacao,
+                empresa,
+                false
+        );
+
+        vinculo.inativar();
+        repository.save(vinculo);
+
+        var resultado =
+                repository.buscarAcessoOperacionalEmpresa(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        empresa.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado)
+                .isEmpty();
+    }
+
     private EmpresaModel criarEmpresa(
             OrganizacaoModel organizacao,
             String nome

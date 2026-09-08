@@ -82,6 +82,12 @@ public interface UsuarioEstabelecimentoRepository
             StatusEnum status
     );
 
+    boolean existsByUsuarioEmpresaIdAndEstabelecimentoIdAndStatus(
+            Long idUsuarioEmpresa,
+            Long idEstabelecimento,
+            StatusEnum status
+    );
+
     @EntityGraph(
             attributePaths = {
                     "usuarioEmpresa.usuarioOrganizacao.usuario",

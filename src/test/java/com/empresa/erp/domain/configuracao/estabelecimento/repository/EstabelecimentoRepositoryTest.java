@@ -15,6 +15,8 @@ import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
+import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
@@ -315,6 +317,95 @@ class EstabelecimentoRepositoryTest {
 
     @Test
     @DisplayName(
+            "Deve verificar documento fiscal duplicado na mesma empresa"
+    )
+    void deveVerificarDocumentoFiscalDuplicadoNaMesmaEmpresa() {
+        criarEstabelecimento(
+                empresa,
+                "Filial Curitiba",
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12345678000199"
+        );
+
+        boolean existe = repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        empresa,
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existe).isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "Deve desconsiderar o proprio id na duplicidade do documento fiscal"
+    )
+    void deveDesconsiderarProprioIdNaDuplicidadeDoDocumentoFiscal() {
+        var estabelecimento = criarEstabelecimento(
+                empresa,
+                "Filial Curitiba",
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12345678000199"
+        );
+
+        boolean existe = repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        empresa,
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO,
+                        estabelecimento.getId()
+                );
+
+        assertThat(existe).isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "Deve identificar documento fiscal duplicado em outro estabelecimento"
+    )
+    void deveIdentificarDocumentoFiscalDuplicadoEmOutroEstabelecimento() {
+        var primeiro = criarEstabelecimento(
+                empresa,
+                "Filial Curitiba",
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12345678000199"
+        );
+
+        criarEstabelecimento(
+                empresa,
+                "Filial Londrina",
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "98765432000188"
+        );
+
+        boolean existe = repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        empresa,
+                        "br",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "98765432000188",
+                        StatusEnum.ATIVO,
+                        primeiro.getId()
+                );
+
+        assertThat(existe).isTrue();
+    }
+
+    @Test
+    @DisplayName(
             "Deve verificar estabelecimento ativo da empresa"
     )
     void deveVerificarEstabelecimentoAtivoDaEmpresa() {
@@ -389,6 +480,78 @@ class EstabelecimentoRepositoryTest {
 
     @Test
     @DisplayName(
+            "Deve buscar estabelecimento por empresa e organizacao"
+    )
+    void deveBuscarEstabelecimentoPorEmpresaEOrganizacao() {
+        var estabelecimento = criarEstabelecimento(
+                empresa,
+                "Filial Curitiba"
+        );
+
+        var resultadoCorreto = repository
+                .findByIdAndEmpresaIdAndEmpresaOrganizacaoIdAndStatus(
+                        estabelecimento.getId(),
+                        empresa.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        var resultadoOutraEmpresa = repository
+                .findByIdAndEmpresaIdAndEmpresaOrganizacaoIdAndStatus(
+                        estabelecimento.getId(),
+                        empresaDeOutraOrganizacao.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        var resultadoOutraOrganizacao = repository
+                .findByIdAndEmpresaIdAndEmpresaOrganizacaoIdAndStatus(
+                        estabelecimento.getId(),
+                        empresa.getId(),
+                        outraOrganizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultadoCorreto)
+                .isPresent();
+
+        assertThat(resultadoCorreto.get().getId())
+                .isEqualTo(estabelecimento.getId());
+
+        assertThat(resultadoOutraEmpresa)
+                .isEmpty();
+
+        assertThat(resultadoOutraOrganizacao)
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName(
+            "Nao deve buscar estabelecimento inativo por empresa e organizacao"
+    )
+    void naoDeveBuscarEstabelecimentoInativoPorEmpresaEOrganizacao() {
+        var estabelecimento = criarEstabelecimento(
+                empresa,
+                "Filial Curitiba"
+        );
+
+        estabelecimento.inativar();
+        repository.save(estabelecimento);
+
+        var resultado = repository
+                .findByIdAndEmpresaIdAndEmpresaOrganizacaoIdAndStatus(
+                        estabelecimento.getId(),
+                        empresa.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado)
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName(
             "Nao deve buscar estabelecimento inativo como ativo"
     )
     void naoDeveBuscarEstabelecimentoInativoComoAtivo() {
@@ -436,10 +599,37 @@ class EstabelecimentoRepositoryTest {
             EmpresaModel empresa,
             String nome
     ) {
+        return criarEstabelecimento(
+                empresa,
+                nome,
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                documentoFiscalPorNome(nome)
+        );
+    }
+
+    private EstabelecimentoModel criarEstabelecimento(
+            EmpresaModel empresa,
+            String nome,
+            TipoEstabelecimentoEnum tipo,
+            String pais,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal
+    ) {
         return repository.save(
                 new EstabelecimentoModel(
                         empresa,
-                        nome
+                        new EstabelecimentoRecord(
+                                empresa.getId(),
+                                nome,
+                                tipo,
+                                pais,
+                                tipoDocumentoFiscal,
+                                documentoFiscal,
+                                null,
+                                null
+                        )
                 )
         );
     }

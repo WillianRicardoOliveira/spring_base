@@ -20,6 +20,8 @@ import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
+import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.repository.EstabelecimentoRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
@@ -165,19 +167,15 @@ class UsuarioEstabelecimentoRepositoryTest {
                         )
                 );
 
-        estabelecimento = estabelecimentoRepository.save(
-                new EstabelecimentoModel(
-                        empresa,
-                        "Filial Curitiba"
-                )
+        estabelecimento = criarEstabelecimento(
+                empresa,
+                "Filial Curitiba"
         );
 
         estabelecimentoDeOutraOrganizacao =
-                estabelecimentoRepository.save(
-                        new EstabelecimentoModel(
-                                empresaDeOutraOrganizacao,
-                                "Filial Externa"
-                        )
+                criarEstabelecimento(
+                        empresaDeOutraOrganizacao,
+                        "Filial Externa"
                 );
     }
 
@@ -191,13 +189,10 @@ class UsuarioEstabelecimentoRepositoryTest {
                 estabelecimento
         );
 
-        var outroEstabelecimento =
-                estabelecimentoRepository.save(
-                        new EstabelecimentoModel(
-                                usuarioEmpresa.getEmpresa(),
-                                "Filial Londrina"
-                        )
-                );
+        var outroEstabelecimento = criarEstabelecimento(
+                usuarioEmpresa.getEmpresa(),
+                "Filial Londrina"
+        );
 
         var inativo = criarVinculo(
                 usuarioEmpresa,
@@ -395,6 +390,77 @@ class UsuarioEstabelecimentoRepositoryTest {
 
     @Test
     @DisplayName(
+            "Deve verificar acesso especifico ao estabelecimento"
+    )
+    void deveVerificarAcessoEspecificoAoEstabelecimento() {
+        criarVinculo(
+                usuarioEmpresa,
+                estabelecimento
+        );
+
+        boolean existe = repository
+                .existsByUsuarioEmpresaIdAndEstabelecimentoIdAndStatus(
+                        usuarioEmpresa.getId(),
+                        estabelecimento.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existe)
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "Nao deve verificar acesso para outro estabelecimento"
+    )
+    void naoDeveVerificarAcessoParaOutroEstabelecimento() {
+        criarVinculo(
+                usuarioEmpresa,
+                estabelecimento
+        );
+
+        var outroEstabelecimento = criarEstabelecimento(
+                usuarioEmpresa.getEmpresa(),
+                "Filial Londrina"
+        );
+
+        boolean existe = repository
+                .existsByUsuarioEmpresaIdAndEstabelecimentoIdAndStatus(
+                        usuarioEmpresa.getId(),
+                        outroEstabelecimento.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existe)
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "Nao deve verificar acesso especifico inativo"
+    )
+    void naoDeveVerificarAcessoEspecificoInativo() {
+        var vinculo = criarVinculo(
+                usuarioEmpresa,
+                estabelecimento
+        );
+
+        vinculo.inativar();
+        repository.save(vinculo);
+
+        boolean existe = repository
+                .existsByUsuarioEmpresaIdAndEstabelecimentoIdAndStatus(
+                        usuarioEmpresa.getId(),
+                        estabelecimento.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(existe)
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName(
             "Deve buscar vinculo por id somente na organizacao"
     )
     void deveBuscarVinculoPorIdSomenteNaOrganizacao() {
@@ -458,6 +524,34 @@ class UsuarioEstabelecimentoRepositoryTest {
                         usuarioEmpresa,
                         estabelecimento
                 )
+        );
+    }
+
+    private EstabelecimentoModel criarEstabelecimento(
+            EmpresaModel empresa,
+            String nome
+    ) {
+        return estabelecimentoRepository.save(
+                new EstabelecimentoModel(
+                        empresa,
+                        new EstabelecimentoRecord(
+                                empresa.getId(),
+                                nome,
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                documentoFiscalPorNome(nome),
+                                null,
+                                null
+                        )
+                )
+        );
+    }
+
+    private String documentoFiscalPorNome(String nome) {
+        return String.format(
+                "%014d",
+                Math.abs((long) nome.hashCode())
         );
     }
 }

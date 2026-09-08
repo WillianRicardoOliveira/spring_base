@@ -32,6 +32,7 @@ import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.AtualizaEstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.DetalheEstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
@@ -68,10 +69,7 @@ class EstabelecimentoControllerTest {
     @DisplayName("Deve cadastrar estabelecimento")
     void deveCadastrarEstabelecimento()
             throws Exception {
-        var dados = new EstabelecimentoRecord(
-                1L,
-                "Filial Curitiba"
-        );
+        var dados = criarEstabelecimentoRecord();
 
         var estabelecimento = criarEstabelecimento();
 
@@ -111,6 +109,30 @@ class EstabelecimentoControllerTest {
                                 .value("Filial Curitiba")
                 )
                 .andExpect(
+                        jsonPath("$.tipo")
+                                .value("FILIAL")
+                )
+                .andExpect(
+                        jsonPath("$.pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.documentoFiscal")
+                                .value("12345678000199")
+                )
+                .andExpect(
+                        jsonPath("$.inscricaoEstadual")
+                                .value("9046329101")
+                )
+                .andExpect(
+                        jsonPath("$.inscricaoMunicipal")
+                                .value("123456")
+                )
+                .andExpect(
                         jsonPath("$.status")
                                 .value("ATIVO")
                 );
@@ -122,7 +144,13 @@ class EstabelecimentoControllerTest {
             throws Exception {
         var dados = new EstabelecimentoRecord(
                 null,
-                ""
+                "",
+                null,
+                "",
+                null,
+                null,
+                null,
+                null
         );
 
         mockMvc.perform(
@@ -149,6 +177,10 @@ class EstabelecimentoControllerTest {
                         1L,
                         "Empresa Exemplo",
                         "Filial Curitiba",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
                         StatusEnum.ATIVO
                 )
         );
@@ -184,6 +216,22 @@ class EstabelecimentoControllerTest {
                 .andExpect(
                         jsonPath("$.content[0].nome")
                                 .value("Filial Curitiba")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].tipo")
+                                .value("FILIAL")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.content[0].documentoFiscal")
+                                .value("12345678000199")
                 )
                 .andExpect(
                         jsonPath("$.content[0].status")
@@ -243,12 +291,14 @@ class EstabelecimentoControllerTest {
     void deveDetalharEstabelecimento()
             throws Exception {
         var detalhe =
-                new DetalheEstabelecimentoRecord(
-                        2L,
-                        1L,
-                        "Empresa Exemplo",
+                criarDetalheEstabelecimentoRecord(
                         "Filial Curitiba",
-                        StatusEnum.ATIVO
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        "9046329101",
+                        "123456"
                 );
 
         when(service.detalhar(2L))
@@ -272,6 +322,30 @@ class EstabelecimentoControllerTest {
                                 .value("Filial Curitiba")
                 )
                 .andExpect(
+                        jsonPath("$.tipo")
+                                .value("FILIAL")
+                )
+                .andExpect(
+                        jsonPath("$.pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.documentoFiscal")
+                                .value("12345678000199")
+                )
+                .andExpect(
+                        jsonPath("$.inscricaoEstadual")
+                                .value("9046329101")
+                )
+                .andExpect(
+                        jsonPath("$.inscricaoMunicipal")
+                                .value("123456")
+                )
+                .andExpect(
                         jsonPath("$.status")
                                 .value("ATIVO")
                 );
@@ -284,16 +358,24 @@ class EstabelecimentoControllerTest {
         var dados =
                 new AtualizaEstabelecimentoRecord(
                         2L,
-                        "Filial Atualizada"
+                        "Filial Atualizada",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        null,
+                        null
                 );
 
         var detalhe =
-                new DetalheEstabelecimentoRecord(
-                        2L,
-                        1L,
-                        "Empresa Exemplo",
+                criarDetalheEstabelecimentoRecord(
                         "Filial Atualizada",
-                        StatusEnum.ATIVO
+                        TipoEstabelecimentoEnum.FILIAL,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        null,
+                        null
                 );
 
         when(service.atualizar(
@@ -322,6 +404,22 @@ class EstabelecimentoControllerTest {
                                 .value("Filial Atualizada")
                 )
                 .andExpect(
+                        jsonPath("$.tipo")
+                                .value("FILIAL")
+                )
+                .andExpect(
+                        jsonPath("$.pais")
+                                .value("BR")
+                )
+                .andExpect(
+                        jsonPath("$.tipoDocumentoFiscal")
+                                .value("CNPJ")
+                )
+                .andExpect(
+                        jsonPath("$.documentoFiscal")
+                                .value("12345678000199")
+                )
+                .andExpect(
                         jsonPath("$.status")
                                 .value("ATIVO")
                 );
@@ -334,7 +432,13 @@ class EstabelecimentoControllerTest {
         var dados =
                 new AtualizaEstabelecimentoRecord(
                         null,
-                        ""
+                        "",
+                        null,
+                        "",
+                        null,
+                        null,
+                        null,
+                        null
                 );
 
         mockMvc.perform(
@@ -361,6 +465,44 @@ class EstabelecimentoControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(service).excluir(2L);
+    }
+
+    private EstabelecimentoRecord criarEstabelecimentoRecord() {
+        return new EstabelecimentoRecord(
+                1L,
+                "Filial Curitiba",
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12.345.678/0001-99",
+                "9046329101",
+                "123456"
+        );
+    }
+
+    private DetalheEstabelecimentoRecord
+            criarDetalheEstabelecimentoRecord(
+                    String nome,
+                    TipoEstabelecimentoEnum tipo,
+                    String pais,
+                    TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+                    String documentoFiscal,
+                    String inscricaoEstadual,
+                    String inscricaoMunicipal
+            ) {
+        return new DetalheEstabelecimentoRecord(
+                2L,
+                1L,
+                "Empresa Exemplo",
+                nome,
+                tipo,
+                pais,
+                tipoDocumentoFiscal,
+                documentoFiscal,
+                inscricaoEstadual,
+                inscricaoMunicipal,
+                StatusEnum.ATIVO
+        );
     }
 
     private EstabelecimentoModel criarEstabelecimento() {
@@ -398,7 +540,7 @@ class EstabelecimentoControllerTest {
 
         var estabelecimento = new EstabelecimentoModel(
                 empresa,
-                "Filial Curitiba"
+                criarEstabelecimentoRecord()
         );
 
         ReflectionTestUtils.setField(

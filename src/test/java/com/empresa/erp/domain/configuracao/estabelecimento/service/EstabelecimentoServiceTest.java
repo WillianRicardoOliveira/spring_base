@@ -3,6 +3,8 @@ package com.empresa.erp.domain.configuracao.estabelecimento.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,9 +33,12 @@ import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum
 import com.empresa.erp.domain.configuracao.empresa.record.EmpresaRecord;
 import com.empresa.erp.domain.configuracao.empresa.repository.EmpresaRepository;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
+import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.AtualizaEstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.record.EstabelecimentoRecord;
 import com.empresa.erp.domain.configuracao.estabelecimento.repository.EstabelecimentoRepository;
+import com.empresa.erp.domain.configuracao.pais.repository.PaisRepository;
+import com.empresa.erp.domain.configuracao.paisTipoDocumentoFiscal.repository.PaisTipoDocumentoFiscalRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,6 +56,12 @@ class EstabelecimentoServiceTest {
     private UsuarioEstabelecimentoRepository usuarioEstabelecimentoRepository;
 
     @Mock
+    private PaisRepository paisRepository;
+
+    @Mock
+    private PaisTipoDocumentoFiscalRepository paisTipoDocumentoFiscalRepository;
+
+    @Mock
     private UsuarioLogadoService usuarioLogadoService;
 
     @Mock
@@ -63,6 +74,22 @@ class EstabelecimentoServiceTest {
     void setUp() {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
+
+        lenient()
+                .when(paisRepository.existsByCodigoAndStatus(
+                        any(),
+                        eq(StatusEnum.ATIVO)
+                ))
+                .thenReturn(true);
+
+        lenient()
+                .when(paisTipoDocumentoFiscalRepository
+                        .existsAtivoPorPaisETipoDocumentoFiscal(
+                                any(),
+                                any(),
+                                eq(StatusEnum.ATIVO)
+                        ))
+                .thenReturn(true);
     }
 
     @Test
@@ -88,6 +115,16 @@ class EstabelecimentoServiceTest {
                 )
         ).thenReturn(false);
 
+        when(repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        empresa,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(false);
+
         when(repository.save(
                 any(EstabelecimentoModel.class)
         )).thenAnswer(
@@ -96,9 +133,14 @@ class EstabelecimentoServiceTest {
         );
 
         var resultado = service.cadastrar(
-                new EstabelecimentoRecord(
-                        1L,
-                        "  Filial   Curitiba  "
+                criarEstabelecimentoRecord(
+                        "  Filial   Curitiba  ",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        " br ",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12.345.678/0001-99",
+                        "  9046329101  ",
+                        "  123456  "
                 )
         );
 
@@ -107,6 +149,24 @@ class EstabelecimentoServiceTest {
 
         assertThat(resultado.getNome())
                 .isEqualTo("Filial Curitiba");
+
+        assertThat(resultado.getTipo())
+                .isEqualTo(TipoEstabelecimentoEnum.FILIAL);
+
+        assertThat(resultado.getPais())
+                .isEqualTo("BR");
+
+        assertThat(resultado.getTipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(resultado.getDocumentoFiscal())
+                .isEqualTo("12345678000199");
+
+        assertThat(resultado.getInscricaoEstadual())
+                .isEqualTo("9046329101");
+
+        assertThat(resultado.getInscricaoMunicipal())
+                .isEqualTo("123456");
 
         assertThat(resultado.getStatus())
                 .isEqualTo(StatusEnum.ATIVO);
@@ -127,10 +187,7 @@ class EstabelecimentoServiceTest {
 
         assertThatThrownBy(() ->
                 service.cadastrar(
-                        new EstabelecimentoRecord(
-                                1L,
-                                "Filial Curitiba"
-                        )
+                        criarEstabelecimentoRecord("Filial Curitiba")
                 )
         )
                 .isInstanceOf(ValidacaoException.class)
@@ -167,15 +224,207 @@ class EstabelecimentoServiceTest {
 
         assertThatThrownBy(() ->
                 service.cadastrar(
-                        new EstabelecimentoRecord(
-                                1L,
-                                "Filial Curitiba"
-                        )
+                        criarEstabelecimentoRecord("Filial Curitiba")
                 )
         )
                 .isInstanceOf(ValidacaoException.class)
                 .hasMessage(
                         "Estabelecimento ja cadastrado para esta empresa."
+                );
+
+        verify(repository, never())
+                .save(any(EstabelecimentoModel.class));
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear cadastro com pais inexistente ou inativo"
+    )
+    void deveBloquearCadastroComPaisInexistenteOuInativo() {
+        var empresa = criarEmpresa(1L);
+
+        when(empresaRepository
+                .findByIdAndOrganizacaoIdAndStatus(
+                        1L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(empresa));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatus(
+                        empresa,
+                        "Filial Curitiba",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(false);
+
+        when(paisRepository.existsByCodigoAndStatus(
+                "ZZ",
+                StatusEnum.ATIVO
+        )).thenReturn(false);
+
+        assertThatThrownBy(() ->
+                service.cadastrar(
+                        criarEstabelecimentoRecord(
+                                "Filial Curitiba",
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "ZZ",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "12.345.678/0001-99",
+                                null,
+                                null
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Pais nao encontrado ou inativo."
+                );
+
+        verify(repository, never())
+                .save(any(EstabelecimentoModel.class));
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear cadastro com tipo e documento fiscal parciais"
+    )
+    void deveBloquearCadastroComTipoEDocumentoFiscalParciais() {
+        var empresa = criarEmpresa(1L);
+
+        when(empresaRepository
+                .findByIdAndOrganizacaoIdAndStatus(
+                        1L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(empresa));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatus(
+                        empresa,
+                        "Filial Curitiba",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(false);
+
+        assertThatThrownBy(() ->
+                service.cadastrar(
+                        criarEstabelecimentoRecord(
+                                "Filial Curitiba",
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "BR",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                null,
+                                null,
+                                null
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Tipo de documento fiscal e documento fiscal devem ser informados juntos."
+                );
+
+        verify(repository, never())
+                .save(any(EstabelecimentoModel.class));
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear cadastro com tipo de documento fiscal incompativel com o pais"
+    )
+    void deveBloquearCadastroComTipoDocumentoFiscalIncompativelComPais() {
+        var empresa = criarEmpresa(1L);
+
+        when(empresaRepository
+                .findByIdAndOrganizacaoIdAndStatus(
+                        1L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(empresa));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatus(
+                        empresa,
+                        "Filial Curitiba",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(false);
+
+        when(paisTipoDocumentoFiscalRepository
+                .existsAtivoPorPaisETipoDocumentoFiscal(
+                        "PY",
+                        "CNPJ",
+                        StatusEnum.ATIVO
+                ))
+                .thenReturn(false);
+
+        assertThatThrownBy(() ->
+                service.cadastrar(
+                        criarEstabelecimentoRecord(
+                                "Filial Curitiba",
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "PY",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "12.345.678/0001-99",
+                                null,
+                                null
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Tipo de documento fiscal nao compativel com o pais informado."
+                );
+
+        verify(repository, never())
+                .save(any(EstabelecimentoModel.class));
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear cadastro com documento fiscal duplicado na mesma empresa"
+    )
+    void deveBloquearCadastroComDocumentoFiscalDuplicadoNaMesmaEmpresa() {
+        var empresa = criarEmpresa(1L);
+
+        when(empresaRepository
+                .findByIdAndOrganizacaoIdAndStatus(
+                        1L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(empresa));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatus(
+                        empresa,
+                        "Filial Curitiba",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(false);
+
+        when(repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatus(
+                        empresa,
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(true);
+
+        assertThatThrownBy(() ->
+                service.cadastrar(
+                        criarEstabelecimentoRecord("Filial Curitiba")
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Documento fiscal ja cadastrado para esta empresa."
                 );
 
         verify(repository, never())
@@ -376,6 +625,18 @@ class EstabelecimentoServiceTest {
 
         assertThat(resultado.nome())
                 .isEqualTo("Filial Curitiba");
+
+        assertThat(resultado.tipo())
+                .isEqualTo(TipoEstabelecimentoEnum.FILIAL);
+
+        assertThat(resultado.pais())
+                .isEqualTo("BR");
+
+        assertThat(resultado.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.CNPJ);
+
+        assertThat(resultado.documentoFiscal())
+                .isEqualTo("12345678000199");
     }
 
     @Test
@@ -424,15 +685,50 @@ class EstabelecimentoServiceTest {
                 )
         ).thenReturn(false);
 
+        when(repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "PY",
+                        TipoDocumentoFiscalEnum.RUC,
+                        "800207530",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(false);
+
         var resultado = service.atualizar(
-                new AtualizaEstabelecimentoRecord(
+                criarAtualizaEstabelecimentoRecord(
                         2L,
-                        "  Filial   Atualizada  "
+                        "  Filial   Atualizada  ",
+                        TipoEstabelecimentoEnum.FILIAL,
+                        " py ",
+                        TipoDocumentoFiscalEnum.RUC,
+                        "80020753-0",
+                        "  123  ",
+                        "  456  "
                 )
         );
 
         assertThat(resultado.nome())
                 .isEqualTo("Filial Atualizada");
+
+        assertThat(resultado.tipo())
+                .isEqualTo(TipoEstabelecimentoEnum.FILIAL);
+
+        assertThat(resultado.pais())
+                .isEqualTo("PY");
+
+        assertThat(resultado.tipoDocumentoFiscal())
+                .isEqualTo(TipoDocumentoFiscalEnum.RUC);
+
+        assertThat(resultado.documentoFiscal())
+                .isEqualTo("800207530");
+
+        assertThat(resultado.inscricaoEstadual())
+                .isEqualTo("123");
+
+        assertThat(resultado.inscricaoMunicipal())
+                .isEqualTo("456");
     }
 
     @Test
@@ -459,8 +755,19 @@ class EstabelecimentoServiceTest {
                 )
         ).thenReturn(false);
 
+        when(repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(false);
+
         var resultado = service.atualizar(
-                new AtualizaEstabelecimentoRecord(
+                criarAtualizaEstabelecimentoRecord(
                         2L,
                         "Filial Curitiba"
                 )
@@ -496,7 +803,7 @@ class EstabelecimentoServiceTest {
 
         assertThatThrownBy(() ->
                 service.atualizar(
-                        new AtualizaEstabelecimentoRecord(
+                        criarAtualizaEstabelecimentoRecord(
                                 2L,
                                 "Matriz"
                         )
@@ -505,6 +812,165 @@ class EstabelecimentoServiceTest {
                 .isInstanceOf(ValidacaoException.class)
                 .hasMessage(
                         "Estabelecimento ja cadastrado para esta empresa."
+                );
+
+        assertThat(estabelecimento.getNome())
+                .isEqualTo("Filial Curitiba");
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear atualizacao com pais inexistente ou inativo"
+    )
+    void deveBloquearAtualizacaoComPaisInexistenteOuInativo() {
+        var estabelecimento = criarEstabelecimento();
+
+        when(repository
+                .findByIdAndEmpresaOrganizacaoIdAndStatus(
+                        2L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(estabelecimento));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "Filial Atualizada",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(false);
+
+        when(paisRepository.existsByCodigoAndStatus(
+                "ZZ",
+                StatusEnum.ATIVO
+        )).thenReturn(false);
+
+        assertThatThrownBy(() ->
+                service.atualizar(
+                        criarAtualizaEstabelecimentoRecord(
+                                2L,
+                                "Filial Atualizada",
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "ZZ",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "12.345.678/0001-99",
+                                null,
+                                null
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Pais nao encontrado ou inativo."
+                );
+
+        assertThat(estabelecimento.getNome())
+                .isEqualTo("Filial Curitiba");
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear atualizacao com tipo de documento fiscal incompativel com o pais"
+    )
+    void deveBloquearAtualizacaoComTipoDocumentoFiscalIncompativelComPais() {
+        var estabelecimento = criarEstabelecimento();
+
+        when(repository
+                .findByIdAndEmpresaOrganizacaoIdAndStatus(
+                        2L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(estabelecimento));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "Filial Atualizada",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(false);
+
+        when(paisTipoDocumentoFiscalRepository
+                .existsAtivoPorPaisETipoDocumentoFiscal(
+                        "PY",
+                        "CNPJ",
+                        StatusEnum.ATIVO
+                ))
+                .thenReturn(false);
+
+        assertThatThrownBy(() ->
+                service.atualizar(
+                        criarAtualizaEstabelecimentoRecord(
+                                2L,
+                                "Filial Atualizada",
+                                TipoEstabelecimentoEnum.FILIAL,
+                                "PY",
+                                TipoDocumentoFiscalEnum.CNPJ,
+                                "12.345.678/0001-99",
+                                null,
+                                null
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Tipo de documento fiscal nao compativel com o pais informado."
+                );
+
+        assertThat(estabelecimento.getNome())
+                .isEqualTo("Filial Curitiba");
+    }
+
+    @Test
+    @DisplayName(
+            "Deve bloquear atualizacao com documento fiscal duplicado"
+    )
+    void deveBloquearAtualizacaoComDocumentoFiscalDuplicado() {
+        var estabelecimento = criarEstabelecimento();
+
+        when(repository
+                .findByIdAndEmpresaOrganizacaoIdAndStatus(
+                        2L,
+                        ID_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(Optional.of(estabelecimento));
+
+        when(repository
+                .existsByEmpresaAndNomeIgnoreCaseAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "Filial Atualizada",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(false);
+
+        when(repository
+                .existsByEmpresaAndPaisIgnoreCaseAndTipoDocumentoFiscalAndDocumentoFiscalAndStatusAndIdNot(
+                        estabelecimento.getEmpresa(),
+                        "BR",
+                        TipoDocumentoFiscalEnum.CNPJ,
+                        "12345678000199",
+                        StatusEnum.ATIVO,
+                        2L
+                )
+        ).thenReturn(true);
+
+        assertThatThrownBy(() ->
+                service.atualizar(
+                        criarAtualizaEstabelecimentoRecord(
+                                2L,
+                                "Filial Atualizada"
+                        )
+                )
+        )
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage(
+                        "Documento fiscal ja cadastrado para esta empresa."
                 );
 
         assertThat(estabelecimento.getNome())
@@ -526,7 +992,7 @@ class EstabelecimentoServiceTest {
 
         assertThatThrownBy(() ->
                 service.atualizar(
-                        new AtualizaEstabelecimentoRecord(
+                        criarAtualizaEstabelecimentoRecord(
                                 2L,
                                 "Filial Atualizada"
                         )
@@ -691,7 +1157,7 @@ class EstabelecimentoServiceTest {
     private EstabelecimentoModel criarEstabelecimento() {
         var estabelecimento = new EstabelecimentoModel(
                 criarEmpresa(1L),
-                "Filial Curitiba"
+                criarEstabelecimentoRecord("Filial Curitiba")
         );
 
         ReflectionTestUtils.setField(
@@ -701,5 +1167,80 @@ class EstabelecimentoServiceTest {
         );
 
         return estabelecimento;
+    }
+
+    private EstabelecimentoRecord criarEstabelecimentoRecord(
+            String nome
+    ) {
+        return criarEstabelecimentoRecord(
+                nome,
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12.345.678/0001-99",
+                null,
+                null
+        );
+    }
+
+    private EstabelecimentoRecord criarEstabelecimentoRecord(
+            String nome,
+            TipoEstabelecimentoEnum tipo,
+            String pais,
+            TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+            String documentoFiscal,
+            String inscricaoEstadual,
+            String inscricaoMunicipal
+    ) {
+        return new EstabelecimentoRecord(
+                1L,
+                nome,
+                tipo,
+                pais,
+                tipoDocumentoFiscal,
+                documentoFiscal,
+                inscricaoEstadual,
+                inscricaoMunicipal
+        );
+    }
+
+    private AtualizaEstabelecimentoRecord
+            criarAtualizaEstabelecimentoRecord(
+                    Long id,
+                    String nome
+            ) {
+        return criarAtualizaEstabelecimentoRecord(
+                id,
+                nome,
+                TipoEstabelecimentoEnum.FILIAL,
+                "BR",
+                TipoDocumentoFiscalEnum.CNPJ,
+                "12.345.678/0001-99",
+                null,
+                null
+        );
+    }
+
+    private AtualizaEstabelecimentoRecord
+            criarAtualizaEstabelecimentoRecord(
+                    Long id,
+                    String nome,
+                    TipoEstabelecimentoEnum tipo,
+                    String pais,
+                    TipoDocumentoFiscalEnum tipoDocumentoFiscal,
+                    String documentoFiscal,
+                    String inscricaoEstadual,
+                    String inscricaoMunicipal
+            ) {
+        return new AtualizaEstabelecimentoRecord(
+                id,
+                nome,
+                tipo,
+                pais,
+                tipoDocumentoFiscal,
+                documentoFiscal,
+                inscricaoEstadual,
+                inscricaoMunicipal
+        );
     }
 }
