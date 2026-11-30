@@ -63,6 +63,11 @@ public interface UsuarioPerfilRepository
             FROM UsuarioPerfilModel usuarioPerfil
             WHERE usuarioPerfil.usuarioOrganizacao.id =
                     :idUsuarioOrganizacao
+              AND usuarioPerfil.perfil.organizacao.id =
+                    usuarioPerfil.usuarioOrganizacao.organizacao.id
+              AND usuarioPerfil.tipoAbrangencia = 'ORGANIZACAO'
+              AND usuarioPerfil.idAlvoAbrangencia =
+                    usuarioPerfil.usuarioOrganizacao.organizacao.id
               AND usuarioPerfil.perfil.tipoSistema =
                     :tipoPerfilSistema
               AND usuarioPerfil.usuarioOrganizacao.status =
@@ -96,6 +101,8 @@ public interface UsuarioPerfilRepository
                     :idUsuarioOrganizacaoIgnorado
               AND usuarioPerfil.perfil.organizacao.id =
                     :idOrganizacao
+              AND usuarioPerfil.tipoAbrangencia = 'ORGANIZACAO'
+              AND usuarioPerfil.idAlvoAbrangencia = :idOrganizacao
               AND usuarioPerfil.perfil.tipoSistema =
                     :tipoPerfilSistema
               AND usuarioPerfil.usuarioOrganizacao.status =
@@ -119,6 +126,12 @@ public interface UsuarioPerfilRepository
             StatusEnum status
     );
 
+    /**
+     * Retorna somente concessões organizacionais.
+     *
+     * Concessões locais devem ser consultadas pela autorização
+     * operacional, considerando a abrangência do recurso.
+     */
     @Query("""
             SELECT DISTINCT permissao.chave
             FROM UsuarioPerfilModel usuarioPerfil
@@ -131,6 +144,8 @@ public interface UsuarioPerfilRepository
                     :idOrganizacao
               AND usuarioPerfil.perfil.organizacao.id =
                     :idOrganizacao
+              AND usuarioPerfil.tipoAbrangencia = 'ORGANIZACAO'
+              AND usuarioPerfil.idAlvoAbrangencia = :idOrganizacao
               AND permissao.escopo = :escopo
               AND usuarioPerfil.usuarioOrganizacao.status =
                     :status

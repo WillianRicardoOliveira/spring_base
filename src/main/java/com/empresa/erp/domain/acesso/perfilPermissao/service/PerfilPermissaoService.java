@@ -3,11 +3,13 @@ package com.empresa.erp.domain.acesso.perfilPermissao.service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
+import com.empresa.erp.domain.acesso.abrangencia.service.CompatibilidadePermissaoAbrangenciaService;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
 import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
 import com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel;
@@ -43,7 +45,10 @@ public class PerfilPermissaoService {
     private final ContextoOrganizacao
             contextoOrganizacao;
 
-    @Transactional
+    private final CompatibilidadePermissaoAbrangenciaService
+            compatibilidadePermissaoAbrangenciaService;
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PerfilPermissaoModel cadastrar(
             PerfilPermissaoRecord dados
     ) {
@@ -80,14 +85,21 @@ public class PerfilPermissaoService {
                         )
                         .orElse(null);
 
-        if (vinculoExistente != null) {
-            if (vinculoExistente.getStatus()
-                    == StatusEnum.ATIVO) {
-                throw new ValidacaoException(
-                        "Permissao ja vinculada ao perfil."
-                );
-            }
+        if (vinculoExistente != null
+                && vinculoExistente.getStatus()
+                        == StatusEnum.ATIVO) {
+            throw new ValidacaoException(
+                    "Permissao ja vinculada ao perfil."
+            );
+        }
 
+        compatibilidadePermissaoAbrangenciaService
+                .validarParaVinculo(
+                        perfil.getId(),
+                        permissao
+                );
+
+        if (vinculoExistente != null) {
             vinculoExistente.reativar();
 
             return repository.save(vinculoExistente);

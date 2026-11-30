@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.domain.acesso.abrangencia.repository.PermissaoAbrangenciaRepository;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
 import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
 import com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel;
@@ -32,6 +33,9 @@ public class ProvisionamentoOrganizacaoService {
             ESCOPO_ORGANIZACAO =
             EscopoPermissaoEnum.ORGANIZACAO;
 
+    private static final String TIPO_ORGANIZACAO =
+            "ORGANIZACAO";
+
     private final OrganizacaoRepository
             organizacaoRepository;
 
@@ -49,6 +53,9 @@ public class ProvisionamentoOrganizacaoService {
 
     private final UsuarioPerfilRepository
             usuarioPerfilRepository;
+
+    private final PermissaoAbrangenciaRepository
+            permissaoAbrangenciaRepository;
 
     @Transactional
     public OrganizacaoModel provisionar(
@@ -82,6 +89,11 @@ public class ProvisionamentoOrganizacaoService {
         vincularPermissoes(
                 perfilAdministrador,
                 permissoes
+        );
+
+        validarCompatibilidadePerfilAdministrador(
+                perfilAdministrador,
+                organizacao
         );
 
         vincularPerfilAdministrador(
@@ -188,6 +200,30 @@ public class ProvisionamentoOrganizacaoService {
                         .toList();
 
         perfilPermissaoRepository.saveAll(vinculos);
+    }
+
+    private void validarCompatibilidadePerfilAdministrador(
+            PerfilModel perfilAdministrador,
+            OrganizacaoModel organizacao
+    ) {
+        var incompativeis = permissaoAbrangenciaRepository
+                .listarPermissoesIncompativeisDoPerfil(
+                        perfilAdministrador.getId(),
+                        organizacao.getId(),
+                        TIPO_ORGANIZACAO,
+                        ESCOPO_ORGANIZACAO,
+                        StatusEnum.ATIVO
+                );
+
+        if (!incompativeis.isEmpty()) {
+            throw new IllegalStateException(
+                    "Provisionamento da organizacao "
+                            + "nao pode continuar: "
+                            + "o perfil administrador possui "
+                            + "permissoes incompativeis com "
+                            + "a abrangencia organizacional."
+            );
+        }
     }
 
     private void vincularPerfilAdministrador(

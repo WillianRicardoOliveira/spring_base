@@ -4,18 +4,44 @@ import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
 public record ListaUsuarioPerfilRecord(
-    Long id,
-    Long idPerfil,
-    String perfil,
-    StatusEnum status
+        Long id,
+        Long idPerfil,
+        String perfil,
+        StatusEnum status,
+        String tipoAbrangencia,
+        Long idAlvoAbrangencia
 ) {
 
-    public ListaUsuarioPerfilRecord(UsuarioPerfilModel dados) {
+    /**
+     * Preserva chamadas existentes com quatro argumentos.
+     * Não presume a abrangência quando ela não foi informada.
+     */
+    public ListaUsuarioPerfilRecord(
+            Long id,
+            Long idPerfil,
+            String perfil,
+            StatusEnum status
+    ) {
         this(
-            dados.getId(),
-            dados.getPerfil().getId(),
-            dados.getPerfil().getNome(),
-            dados.getStatus()
+                id,
+                idPerfil,
+                perfil,
+                status,
+                null,
+                null
+        );
+    }
+
+    public ListaUsuarioPerfilRecord(
+            UsuarioPerfilModel dados
+    ) {
+        this(
+                dados.getId(),
+                dados.getPerfil().getId(),
+                dados.getPerfil().getNome(),
+                dados.getStatus(),
+                dados.getTipoAbrangencia(),
+                dados.getIdAlvoAbrangencia()
         );
     }
 }

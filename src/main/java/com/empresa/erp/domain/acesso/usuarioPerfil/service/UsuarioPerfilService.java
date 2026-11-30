@@ -3,14 +3,18 @@ package com.empresa.erp.domain.acesso.usuarioPerfil.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
+import com.empresa.erp.domain.acesso.abrangencia.record.ReferenciaAbrangencia;
+import com.empresa.erp.domain.acesso.abrangencia.repository.AtribuicaoAbrangenciaRepository;
+import com.empresa.erp.domain.acesso.abrangencia.service.CompatibilidadePerfilAbrangenciaService;
+import com.empresa.erp.domain.acesso.abrangencia.service.RegistroValidadoresDestinatarioAbrangencia;
 import com.empresa.erp.domain.acesso.administrador.service.ProtecaoAdministradorOrganizacaoService;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
-import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
@@ -26,29 +30,46 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UsuarioPerfilService {
 
+    private static final String TIPO_ORGANIZACAO =
+            "ORGANIZACAO";
+
     private final UsuarioPerfilRepository repository;
 
     private final UsuarioOrganizacaoRepository
             usuarioOrganizacaoRepository;
-
-    private final PerfilRepository
-            perfilRepository;
 
     private final UsuarioLogadoService
             usuarioLogadoService;
 
     private final ContextoOrganizacao
             contextoOrganizacao;
-    
-    private final ProtecaoAdministradorOrganizacaoService
-    		protecaoAdministradorOrganizacaoService;
 
-    @Transactional
+    private final ProtecaoAdministradorOrganizacaoService
+            protecaoAdministradorOrganizacaoService;
+
+    private final CompatibilidadePerfilAbrangenciaService
+            compatibilidadePerfilAbrangenciaService;
+
+    private final AtribuicaoAbrangenciaRepository
+            atribuicaoAbrangenciaRepository;
+
+    private final RegistroValidadoresDestinatarioAbrangencia
+            registroValidadoresDestinatarioAbrangencia;
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UsuarioPerfilModel cadastrar(
             UsuarioPerfilRecord dados
     ) {
+        validarDadosCadastro(dados);
+
         Long idOrganizacao =
                 contextoOrganizacao.getIdOrganizacao();
+
+        ReferenciaAbrangencia abrangencia =
+                resolverAbrangencia(
+                        dados,
+                        idOrganizacao
+                );
 
         UsuarioOrganizacaoModel usuarioOrganizacao =
                 buscarUsuarioAtivoNaOrganizacao(
@@ -57,28 +78,41 @@ public class UsuarioPerfilService {
                 );
 
         PerfilModel perfil =
-                buscarPerfilAtivo(
-                        dados.idPerfil(),
-                        idOrganizacao
+                compatibilidadePerfilAbrangenciaService
+                        .validarParaAtribuicao(
+                                dados.idPerfil(),
+                                abrangencia
+                        );
+
+        registroValidadoresDestinatarioAbrangencia
+                .validarDestinatario(
+                        dados.idUsuario(),
+                        abrangencia
                 );
 
-        if (repository
-                .existsByUsuarioOrganizacaoIdAndPerfilIdAndPerfilOrganizacaoIdAndStatus(
-                        usuarioOrganizacao.getId(),
-                        perfil.getId(),
-                        idOrganizacao,
-                        StatusEnum.ATIVO
-                )
-        ) {
+        boolean atribuicaoExistente =
+                atribuicaoAbrangenciaRepository
+                        .existeAtribuicaoNaAbrangencia(
+                                usuarioOrganizacao.getId(),
+                                perfil.getId(),
+                                abrangencia.idOrganizacao(),
+                                abrangencia.tipo(),
+                                abrangencia.idAlvo(),
+                                StatusEnum.ATIVO
+                        );
+
+        if (atribuicaoExistente) {
             throw new ValidacaoException(
-                    "Perfil ja vinculado ao usuario."
+                    "Perfil ja vinculado ao usuario "
+                            + "nesta abrangencia."
             );
         }
 
         UsuarioPerfilModel usuarioPerfil =
                 new UsuarioPerfilModel(
                         usuarioOrganizacao,
-                        perfil
+                        perfil,
+                        abrangencia
                 );
 
         return repository.save(usuarioPerfil);
@@ -142,6 +176,49 @@ public class UsuarioPerfilService {
         usuarioPerfil.remover(idUsuario);
     }
 
+    private void validarDadosCadastro(
+            UsuarioPerfilRecord dados
+    ) {
+        if (dados == null) {
+            throw new ValidacaoException(
+                    "Dados da atribuicao obrigatorios."
+            );
+        }
+
+        if (dados.idUsuario() == null
+                || dados.idUsuario() <= 0) {
+            throw new ValidacaoException(
+                    "Usuario destinatario invalido."
+            );
+        }
+
+        if (dados.idPerfil() == null
+                || dados.idPerfil() <= 0) {
+            throw new ValidacaoException(
+                    "Perfil invalido."
+            );
+        }
+    }
+
+    private ReferenciaAbrangencia resolverAbrangencia(
+            UsuarioPerfilRecord dados,
+            Long idOrganizacao
+    ) {
+        if (dados.abrangencia() == null) {
+            return new ReferenciaAbrangencia(
+                    idOrganizacao,
+                    TIPO_ORGANIZACAO,
+                    idOrganizacao
+            );
+        }
+
+        return new ReferenciaAbrangencia(
+                idOrganizacao,
+                dados.abrangencia().tipo(),
+                dados.abrangencia().idAlvo()
+        );
+    }
+
     private UsuarioPerfilModel buscarVinculoAtivo(
             Long id
     ) {
@@ -179,23 +256,6 @@ public class UsuarioPerfilService {
                         new ValidacaoException(
                                 "Usuario nao encontrado "
                                         + "na organizacao."
-                        )
-                );
-    }
-
-    private PerfilModel buscarPerfilAtivo(
-            Long idPerfil,
-            Long idOrganizacao
-    ) {
-        return perfilRepository
-                .findByIdAndOrganizacaoIdAndStatus(
-                        idPerfil,
-                        idOrganizacao,
-                        StatusEnum.ATIVO
-                )
-                .orElseThrow(() ->
-                        new ValidacaoException(
-                                "Perfil nao encontrado."
                         )
                 );
     }

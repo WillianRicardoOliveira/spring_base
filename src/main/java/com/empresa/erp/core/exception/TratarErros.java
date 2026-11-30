@@ -11,8 +11,10 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.persistence.EntityNotFoundException;
@@ -81,6 +83,34 @@ public class TratarErros {
                                 "Corpo da requisicao invalido"
                         )
                 );
+    }
+
+    /**
+     * Retorna HTTP 400 quando um parâmetro obrigatório não é informado.
+     *
+     * @return Resposta de erro no formato padrão do ERP.
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErroResponse> tratarParametroObrigatorioAusente() {
+        return ResponseEntity.badRequest()
+                .body(
+                        new ErroResponse(
+                                400,
+                                "REQUISICAO_INVALIDA",
+                                "Parametro obrigatorio nao informado"
+                        )
+                );
+    }
+
+    /**
+     * Retorna HTTP 400 quando um parâmetro não pode ser convertido.
+     *
+     * @return Resposta de erro no formato padrão do ERP.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErroResponse> tratarParametroInvalido() {
+        return ResponseEntity.badRequest().body(
+                new ErroResponse(400, "REQUISICAO_INVALIDA", "Parametro da requisicao invalido."));
     }
 
     @ExceptionHandler(ValidacaoException.class)

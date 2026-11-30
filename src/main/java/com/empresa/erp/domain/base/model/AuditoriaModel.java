@@ -12,6 +12,12 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.MappedSuperclass;
 import lombok.Getter;
 
+/**
+ * Compartilha os dados de auditoria das entidades.
+ *
+ * <p>Criação e atualização são registradas pelo Spring Data JPA.
+ * Os dados de remoção são preenchidos explicitamente.</p>
+ */
 @Getter
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
@@ -33,15 +39,22 @@ public abstract class AuditoriaModel {
 
     private Long removidoPor;
 
-    protected void registrarRemocao(
-            Long idUsuario
-    ) {
+    /**
+     * Registra a data e o responsável pela remoção, sem alterar a situação.
+     *
+     * @param usuario - Identificador do usuário responsável pela remoção.
+     */
+    protected void registrarRemocao(Long usuario) {
         this.removidoEm = LocalDateTime.now();
-        this.removidoPor = idUsuario;
+        this.removidoPor = usuario;
     }
 
+    /**
+     * Limpa a data e o responsável pela remoção, sem alterar a situação.
+     */
     protected void limparRemocao() {
         this.removidoEm = null;
         this.removidoPor = null;
     }
+    
 }

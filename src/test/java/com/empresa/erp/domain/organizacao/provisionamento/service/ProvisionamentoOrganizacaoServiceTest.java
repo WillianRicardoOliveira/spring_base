@@ -3,6 +3,8 @@ package com.empresa.erp.domain.organizacao.provisionamento.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,8 +17,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.domain.acesso.abrangencia.repository.PermissaoAbrangenciaRepository;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
 import com.empresa.erp.domain.acesso.perfil.model.TipoPerfilSistemaEnum;
 import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
@@ -37,13 +41,15 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
 @ExtendWith(MockitoExtension.class)
 class ProvisionamentoOrganizacaoServiceTest {
 
-    @Mock
-    private OrganizacaoRepository
-            organizacaoRepository;
+    private static final Long ID_ORGANIZACAO = 100L;
+    private static final Long ID_PERFIL = 200L;
+    private static final Long ID_USUARIO_ORGANIZACAO = 300L;
 
     @Mock
-    private UsuarioOrganizacaoRepository
-            usuarioOrganizacaoRepository;
+    private OrganizacaoRepository organizacaoRepository;
+
+    @Mock
+    private UsuarioOrganizacaoRepository usuarioOrganizacaoRepository;
 
     @Mock
     private PerfilRepository perfilRepository;
@@ -52,233 +58,148 @@ class ProvisionamentoOrganizacaoServiceTest {
     private PermissaoRepository permissaoRepository;
 
     @Mock
-    private PerfilPermissaoRepository
-            perfilPermissaoRepository;
+    private PerfilPermissaoRepository perfilPermissaoRepository;
 
     @Mock
-    private UsuarioPerfilRepository
-            usuarioPerfilRepository;
+    private UsuarioPerfilRepository usuarioPerfilRepository;
+
+    @Mock
+    private PermissaoAbrangenciaRepository permissaoAbrangenciaRepository;
 
     @Test
     @DisplayName(
             "Deve provisionar organização com administrador e permissões"
     )
     void deveProvisionarOrganizacaoComAdministradorEPermissoes() {
-        var administrador =
-                criarUsuario(
-                        10L,
-                        StatusEnum.ATIVO
-                );
+        var administrador = criarUsuario(10L, StatusEnum.ATIVO);
+        var permissaoA = mock(PermissaoModel.class);
+        var permissaoB = mock(PermissaoModel.class);
 
-        var permissaoA =
-                org.mockito.Mockito.mock(
-                        PermissaoModel.class
-                );
+        configurarPermissoes(List.of(permissaoA, permissaoB));
+        configurarPersistencia();
 
-        var permissaoB =
-                org.mockito.Mockito.mock(
-                        PermissaoModel.class
-                );
-
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        when(permissaoAbrangenciaRepository
+                .listarPermissoesIncompativeisDoPerfil(
+                        ID_PERFIL,
+                        ID_ORGANIZACAO,
+                        "ORGANIZACAO",
                         EscopoPermissaoEnum.ORGANIZACAO,
                         StatusEnum.ATIVO
                 )
-        ).thenReturn(
-                List.of(
-                        permissaoA,
-                        permissaoB
-                )
+        ).thenReturn(List.of());
+
+        var resultado = criarService().provisionar(
+                "  Organização   Principal  ",
+                administrador
         );
-
-        when(organizacaoRepository.save(
-                any(OrganizacaoModel.class)
-        )).thenAnswer(invocacao ->
-                invocacao.getArgument(0)
-        );
-
-        when(usuarioOrganizacaoRepository.save(
-                any(UsuarioOrganizacaoModel.class)
-        )).thenAnswer(invocacao ->
-                invocacao.getArgument(0)
-        );
-
-        when(perfilRepository.save(
-                any(PerfilModel.class)
-        )).thenAnswer(invocacao ->
-                invocacao.getArgument(0)
-        );
-
-        var service =
-                criarService();
-
-        var resultado =
-                service.provisionar(
-                        "  Organização   Principal  ",
-                        administrador
-                );
 
         assertThat(resultado.getNome())
-                .isEqualTo(
-                        "Organização Principal"
-                );
-
+                .isEqualTo("Organização Principal");
         assertThat(resultado.getStatus())
-                .isEqualTo(
-                        StatusEnum.ATIVO
-                );
+                .isEqualTo(StatusEnum.ATIVO);
+        assertThat(resultado.getId())
+                .isEqualTo(ID_ORGANIZACAO);
 
         var organizacaoCaptor =
-                ArgumentCaptor.forClass(
-                        OrganizacaoModel.class
-                );
+                ArgumentCaptor.forClass(OrganizacaoModel.class);
 
         verify(organizacaoRepository)
-                .save(
-                        organizacaoCaptor.capture()
-                );
+                .save(organizacaoCaptor.capture());
 
-        var organizacao =
-                organizacaoCaptor.getValue();
+        var organizacao = organizacaoCaptor.getValue();
 
-        assertThat(organizacao)
-                .isSameAs(resultado);
+        assertThat(organizacao).isSameAs(resultado);
 
         var vinculoCaptor =
-                ArgumentCaptor.forClass(
-                        UsuarioOrganizacaoModel.class
-                );
+                ArgumentCaptor.forClass(UsuarioOrganizacaoModel.class);
 
         verify(usuarioOrganizacaoRepository)
-                .save(
-                        vinculoCaptor.capture()
-                );
+                .save(vinculoCaptor.capture());
 
-        var vinculoOrganizacao =
-                vinculoCaptor.getValue();
+        var vinculoOrganizacao = vinculoCaptor.getValue();
 
-        assertThat(
-                vinculoOrganizacao.getUsuario()
-        ).isSameAs(administrador);
-
-        assertThat(
-                vinculoOrganizacao.getOrganizacao()
-        ).isSameAs(organizacao);
-
-        assertThat(
-                vinculoOrganizacao.getStatus()
-        ).isEqualTo(StatusEnum.ATIVO);
+        assertThat(vinculoOrganizacao.getUsuario())
+                .isSameAs(administrador);
+        assertThat(vinculoOrganizacao.getOrganizacao())
+                .isSameAs(organizacao);
+        assertThat(vinculoOrganizacao.getStatus())
+                .isEqualTo(StatusEnum.ATIVO);
 
         var perfilCaptor =
-                ArgumentCaptor.forClass(
-                        PerfilModel.class
-                );
+                ArgumentCaptor.forClass(PerfilModel.class);
 
-        verify(perfilRepository)
-                .save(
-                        perfilCaptor.capture()
-                );
+        verify(perfilRepository).save(perfilCaptor.capture());
 
-        var perfilAdministrador =
-                perfilCaptor.getValue();
+        var perfilAdministrador = perfilCaptor.getValue();
 
-        assertThat(
-                perfilAdministrador.getOrganizacao()
-        ).isSameAs(organizacao);
-
-        assertThat(
-                perfilAdministrador.getNome()
-        ).isEqualTo("Administrador");
-
-        assertThat(
-                perfilAdministrador.getDescricao()
-        ).isEqualTo(
-                "Perfil com acesso total a organizacao"
-        );
-
-        assertThat(
-                perfilAdministrador.getTipoSistema()
-        ).isEqualTo(
-                TipoPerfilSistemaEnum.ADMINISTRADOR
-        );
-
-        assertThat(
-                perfilAdministrador.getStatus()
-        ).isEqualTo(StatusEnum.ATIVO);
-
-        assertThat(
-                perfilAdministrador.isSistema()
-        ).isTrue();
-
-        assertThat(
-                perfilAdministrador
-                        .isAdministradorSistema()
-        ).isTrue();
+        assertThat(perfilAdministrador.getOrganizacao())
+                .isSameAs(organizacao);
+        assertThat(perfilAdministrador.getNome())
+                .isEqualTo("Administrador");
+        assertThat(perfilAdministrador.getDescricao())
+                .isEqualTo("Perfil com acesso total a organizacao");
+        assertThat(perfilAdministrador.getTipoSistema())
+                .isEqualTo(TipoPerfilSistemaEnum.ADMINISTRADOR);
+        assertThat(perfilAdministrador.getStatus())
+                .isEqualTo(StatusEnum.ATIVO);
+        assertThat(perfilAdministrador.isSistema()).isTrue();
+        assertThat(perfilAdministrador.isAdministradorSistema()).isTrue();
 
         @SuppressWarnings("unchecked")
         var permissoesCaptor =
                 (ArgumentCaptor<List<PerfilPermissaoModel>>)
                         (ArgumentCaptor<?>)
-                                ArgumentCaptor.forClass(
-                                        List.class
-                                );
+                                ArgumentCaptor.forClass(List.class);
 
         verify(perfilPermissaoRepository)
-                .saveAll(
-                        permissoesCaptor.capture()
-                );
+                .saveAll(permissoesCaptor.capture());
 
-        var vinculosPermissao =
-                permissoesCaptor.getValue();
+        var vinculosPermissao = permissoesCaptor.getValue();
 
-        assertThat(vinculosPermissao)
-                .hasSize(2);
-
-        assertThat(vinculosPermissao)
-                .allSatisfy(vinculo -> {
-                    assertThat(vinculo.getPerfil())
-                            .isSameAs(
-                                    perfilAdministrador
-                            );
-
-                    assertThat(vinculo.getStatus())
-                            .isEqualTo(
-                                    StatusEnum.ATIVO
-                            );
-                });
+        assertThat(vinculosPermissao).hasSize(2);
+        assertThat(vinculosPermissao).allSatisfy(vinculo -> {
+            assertThat(vinculo.getPerfil())
+                    .isSameAs(perfilAdministrador);
+            assertThat(vinculo.getStatus())
+                    .isEqualTo(StatusEnum.ATIVO);
+        });
 
         assertThat(vinculosPermissao)
-                .extracting(
-                        PerfilPermissaoModel::getPermissao
-                )
-                .containsExactly(
-                        permissaoA,
-                        permissaoB
-                );
+                .extracting(PerfilPermissaoModel::getPermissao)
+                .containsExactly(permissaoA, permissaoB);
 
         var usuarioPerfilCaptor =
-                ArgumentCaptor.forClass(
-                        UsuarioPerfilModel.class
+                ArgumentCaptor.forClass(UsuarioPerfilModel.class);
+
+        var ordem = inOrder(
+                permissaoAbrangenciaRepository,
+                usuarioPerfilRepository
+        );
+
+        ordem.verify(permissaoAbrangenciaRepository)
+                .listarPermissoesIncompativeisDoPerfil(
+                        ID_PERFIL,
+                        ID_ORGANIZACAO,
+                        "ORGANIZACAO",
+                        EscopoPermissaoEnum.ORGANIZACAO,
+                        StatusEnum.ATIVO
                 );
 
-        verify(usuarioPerfilRepository)
-                .save(
-                        usuarioPerfilCaptor.capture()
-                );
+        ordem.verify(usuarioPerfilRepository)
+                .save(usuarioPerfilCaptor.capture());
 
-        var usuarioPerfil =
-                usuarioPerfilCaptor.getValue();
+        var usuarioPerfil = usuarioPerfilCaptor.getValue();
 
-        assertThat(
-                usuarioPerfil.getUsuarioOrganizacao()
-        ).isSameAs(vinculoOrganizacao);
-
+        assertThat(usuarioPerfil.getUsuarioOrganizacao())
+                .isSameAs(vinculoOrganizacao);
         assertThat(usuarioPerfil.getPerfil())
                 .isSameAs(perfilAdministrador);
-
         assertThat(usuarioPerfil.getStatus())
                 .isEqualTo(StatusEnum.ATIVO);
+        assertThat(usuarioPerfil.getTipoAbrangencia())
+                .isEqualTo("ORGANIZACAO");
+        assertThat(usuarioPerfil.getIdAlvoAbrangencia())
+                .isEqualTo(ID_ORGANIZACAO);
 
         verify(permissaoRepository)
                 .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
@@ -289,34 +210,59 @@ class ProvisionamentoOrganizacaoServiceTest {
 
     @Test
     @DisplayName(
-            "Não deve provisionar sem permissões organizacionais"
+            "Não deve vincular administrador com permissões incompatíveis"
     )
-    void naoDeveProvisionarSemPermissoesOrganizacionais() {
-        var administrador =
-                criarUsuario(
-                        10L,
-                        StatusEnum.ATIVO
-                );
+    void naoDeveVincularAdministradorComPermissoesIncompativeis() {
+        var administrador = criarUsuario(10L, StatusEnum.ATIVO);
+        var permissao = mock(PermissaoModel.class);
 
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        configurarPermissoes(List.of(permissao));
+        configurarPersistencia();
+
+        when(permissaoAbrangenciaRepository
+                .listarPermissoesIncompativeisDoPerfil(
+                        ID_PERFIL,
+                        ID_ORGANIZACAO,
+                        "ORGANIZACAO",
                         EscopoPermissaoEnum.ORGANIZACAO,
                         StatusEnum.ATIVO
                 )
-        ).thenReturn(List.of());
+        ).thenReturn(List.of("PERMISSAO_INCOMPATIVEL"));
 
-        var service =
-                criarService();
-
-        assertThatThrownBy(
-                () -> service.provisionar(
+        assertThatThrownBy(() ->
+                criarService().provisionar(
                         "Organização Principal",
                         administrador
                 )
         )
-                .isInstanceOf(
-                        IllegalStateException.class
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(
+                        "Provisionamento da organizacao "
+                                + "nao pode continuar: "
+                                + "o perfil administrador possui "
+                                + "permissoes incompativeis com "
+                                + "a abrangencia organizacional."
+                );
+
+        verifyNoInteractions(usuarioPerfilRepository);
+    }
+
+    @Test
+    @DisplayName(
+            "Não deve provisionar sem permissões organizacionais"
+    )
+    void naoDeveProvisionarSemPermissoesOrganizacionais() {
+        var administrador = criarUsuario(10L, StatusEnum.ATIVO);
+
+        configurarPermissoes(List.of());
+
+        assertThatThrownBy(() ->
+                criarService().provisionar(
+                        "Organização Principal",
+                        administrador
                 )
+        )
+                .isInstanceOf(IllegalStateException.class)
                 .hasMessage(
                         "Provisionamento da organizacao "
                                 + "nao pode continuar: "
@@ -329,147 +275,122 @@ class ProvisionamentoOrganizacaoServiceTest {
                 usuarioOrganizacaoRepository,
                 perfilRepository,
                 perfilPermissaoRepository,
-                usuarioPerfilRepository
+                usuarioPerfilRepository,
+                permissaoAbrangenciaRepository
         );
     }
 
     @Test
-    @DisplayName(
-            "Não deve provisionar organização sem nome"
-    )
+    @DisplayName("Não deve provisionar organização sem nome")
     void naoDeveProvisionarOrganizacaoSemNome() {
-        var administrador =
-                criarUsuario(
-                        10L,
-                        StatusEnum.ATIVO
-                );
+        var administrador = criarUsuario(10L, StatusEnum.ATIVO);
 
-        var service =
-                criarService();
-
-        assertThatThrownBy(
-                () -> service.provisionar(
-                        "   ",
-                        administrador
-                )
+        assertThatThrownBy(() ->
+                criarService().provisionar("   ", administrador)
         )
-                .isInstanceOf(
-                        ValidacaoException.class
-                )
-                .hasMessage(
-                        "Nome da organizacao obrigatorio."
-                );
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage("Nome da organizacao obrigatorio.");
 
         verificarNenhumaPersistencia();
     }
 
     @Test
-    @DisplayName(
-            "Não deve provisionar sem administrador"
-    )
+    @DisplayName("Não deve provisionar sem administrador")
     void naoDeveProvisionarSemAdministrador() {
-        var service =
-                criarService();
-
-        assertThatThrownBy(
-                () -> service.provisionar(
-                        "Organização Principal",
-                        null
-                )
-        )
-                .isInstanceOf(
-                        ValidacaoException.class
-                )
-                .hasMessage(
-                        "Administrador da organizacao invalido."
-                );
-
-        verificarNenhumaPersistencia();
+        verificarAdministradorInvalido(null);
     }
 
     @Test
-    @DisplayName(
-            "Não deve provisionar com administrador sem ID"
-    )
+    @DisplayName("Não deve provisionar com administrador sem ID")
     void naoDeveProvisionarComAdministradorSemId() {
-        var administrador =
-                criarUsuario(
-                        null,
-                        StatusEnum.ATIVO
-                );
-
-        var service =
-                criarService();
-
-        assertThatThrownBy(
-                () -> service.provisionar(
-                        "Organização Principal",
-                        administrador
-                )
-        )
-                .isInstanceOf(
-                        ValidacaoException.class
-                )
-                .hasMessage(
-                        "Administrador da organizacao invalido."
-                );
-
-        verificarNenhumaPersistencia();
+        verificarAdministradorInvalido(
+                criarUsuario(null, StatusEnum.ATIVO)
+        );
     }
 
     @Test
-    @DisplayName(
-            "Não deve provisionar com administrador inativo"
-    )
+    @DisplayName("Não deve provisionar com administrador inativo")
     void naoDeveProvisionarComAdministradorInativo() {
-        var administrador =
-                criarUsuario(
-                        10L,
-                        StatusEnum.INATIVO
-                );
-
-        var service =
-                criarService();
-
-        assertThatThrownBy(
-                () -> service.provisionar(
-                        "Organização Principal",
-                        administrador
-                )
-        )
-                .isInstanceOf(
-                        ValidacaoException.class
-                )
-                .hasMessage(
-                        "Administrador da organizacao invalido."
-                );
-
-        verificarNenhumaPersistencia();
+        verificarAdministradorInvalido(
+                criarUsuario(10L, StatusEnum.INATIVO)
+        );
     }
 
     @Test
-    @DisplayName(
-            "Não deve provisionar com administrador removido"
-    )
+    @DisplayName("Não deve provisionar com administrador removido")
     void naoDeveProvisionarComAdministradorRemovido() {
-        var administrador =
-                criarUsuario(
-                        10L,
-                        StatusEnum.REMOVIDO
-                );
+        verificarAdministradorInvalido(
+                criarUsuario(10L, StatusEnum.REMOVIDO)
+        );
+    }
 
-        var service =
-                criarService();
+    private void configurarPermissoes(
+            List<PermissaoModel> permissoes
+    ) {
+        when(permissaoRepository
+                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+                        EscopoPermissaoEnum.ORGANIZACAO,
+                        StatusEnum.ATIVO
+                )
+        ).thenReturn(permissoes);
+    }
 
-        assertThatThrownBy(
-                () -> service.provisionar(
+    private void configurarPersistencia() {
+        when(organizacaoRepository.save(
+                any(OrganizacaoModel.class)
+        )).thenAnswer(invocacao -> {
+            OrganizacaoModel organizacao =
+                    invocacao.getArgument(0);
+
+            ReflectionTestUtils.setField(
+                    organizacao,
+                    "id",
+                    ID_ORGANIZACAO
+            );
+
+            return organizacao;
+        });
+
+        when(usuarioOrganizacaoRepository.save(
+                any(UsuarioOrganizacaoModel.class)
+        )).thenAnswer(invocacao -> {
+            UsuarioOrganizacaoModel vinculo =
+                    invocacao.getArgument(0);
+
+            ReflectionTestUtils.setField(
+                    vinculo,
+                    "id",
+                    ID_USUARIO_ORGANIZACAO
+            );
+
+            return vinculo;
+        });
+
+        when(perfilRepository.save(
+                any(PerfilModel.class)
+        )).thenAnswer(invocacao -> {
+            PerfilModel perfil = invocacao.getArgument(0);
+
+            ReflectionTestUtils.setField(
+                    perfil,
+                    "id",
+                    ID_PERFIL
+            );
+
+            return perfil;
+        });
+    }
+
+    private void verificarAdministradorInvalido(
+            UsuarioModel administrador
+    ) {
+        assertThatThrownBy(() ->
+                criarService().provisionar(
                         "Organização Principal",
                         administrador
                 )
         )
-                .isInstanceOf(
-                        ValidacaoException.class
-                )
+                .isInstanceOf(ValidacaoException.class)
                 .hasMessage(
                         "Administrador da organizacao invalido."
                 );
@@ -477,15 +398,15 @@ class ProvisionamentoOrganizacaoServiceTest {
         verificarNenhumaPersistencia();
     }
 
-    private ProvisionamentoOrganizacaoService
-            criarService() {
+    private ProvisionamentoOrganizacaoService criarService() {
         return new ProvisionamentoOrganizacaoService(
                 organizacaoRepository,
                 usuarioOrganizacaoRepository,
                 perfilRepository,
                 permissaoRepository,
                 perfilPermissaoRepository,
-                usuarioPerfilRepository
+                usuarioPerfilRepository,
+                permissaoAbrangenciaRepository
         );
     }
 
@@ -508,7 +429,8 @@ class ProvisionamentoOrganizacaoServiceTest {
                 usuarioOrganizacaoRepository,
                 perfilRepository,
                 perfilPermissaoRepository,
-                usuarioPerfilRepository
+                usuarioPerfilRepository,
+                permissaoAbrangenciaRepository
         );
     }
 }

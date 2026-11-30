@@ -33,11 +33,29 @@ public class AcessoOperacionalService {
     public EmpresaModel validarEmpresa(Long idEmpresa) {
         validarId(idEmpresa, "Empresa invalida.");
 
+        return validarEmpresaParaUsuario(
+                usuarioLogadoService.getId(),
+                idEmpresa
+        );
+    }
+
+    /**
+     * Verifica o acesso do usuário informado à empresa
+     * dentro da organização do contexto atual.
+     *
+     * Não autoriza o solicitante a administrar esse usuário.
+     * Essa autorização deve ocorrer no fluxo chamador.
+     */
+    @Transactional(readOnly = true)
+    public EmpresaModel validarEmpresaParaUsuario(
+            Long idUsuario,
+            Long idEmpresa
+    ) {
+        validarId(idUsuario, "Usuario invalido.");
+        validarId(idEmpresa, "Empresa invalida.");
+
         Long idOrganizacao =
                 contextoOrganizacao.getIdOrganizacao();
-
-        Long idUsuario =
-                usuarioLogadoService.getId();
 
         EmpresaModel empresa =
                 buscarEmpresaAtiva(
@@ -62,11 +80,32 @@ public class AcessoOperacionalService {
         validarId(idEmpresa, "Empresa invalida.");
         validarId(idEstabelecimento, "Estabelecimento invalido.");
 
+        return validarEstabelecimentoParaUsuario(
+                usuarioLogadoService.getId(),
+                idEmpresa,
+                idEstabelecimento
+        );
+    }
+
+    /**
+     * Verifica o acesso do usuário informado ao estabelecimento
+     * dentro da organização do contexto atual.
+     *
+     * Exige acesso à empresa e respeita todosEstabelecimentos.
+     * Não autoriza o solicitante a administrar esse usuário.
+     */
+    @Transactional(readOnly = true)
+    public EstabelecimentoModel validarEstabelecimentoParaUsuario(
+            Long idUsuario,
+            Long idEmpresa,
+            Long idEstabelecimento
+    ) {
+        validarId(idUsuario, "Usuario invalido.");
+        validarId(idEmpresa, "Empresa invalida.");
+        validarId(idEstabelecimento, "Estabelecimento invalido.");
+
         Long idOrganizacao =
                 contextoOrganizacao.getIdOrganizacao();
-
-        Long idUsuario =
-                usuarioLogadoService.getId();
 
         EmpresaModel empresa =
                 buscarEmpresaAtiva(
