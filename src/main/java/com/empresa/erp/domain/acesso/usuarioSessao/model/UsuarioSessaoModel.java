@@ -2,6 +2,8 @@ package com.empresa.erp.domain.acesso.usuarioSessao.model;
 
 import java.time.LocalDateTime;
 
+import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel;
 import com.empresa.erp.domain.base.model.AuditoriaModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -38,6 +40,9 @@ public class UsuarioSessaoModel extends AuditoriaModel {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_usuario", nullable = false)
     private UsuarioModel usuario;
+
+    @Column(name = "id_vinculo_externo", updatable = false)
+    private Long idVinculoExterno;
 
     @Column(name = "refresh_token_hash", nullable = false)
     private String refreshTokenHash;
@@ -81,6 +86,30 @@ public class UsuarioSessaoModel extends AuditoriaModel {
         this.ip = ip;
         this.userAgent = userAgent;
         this.status = StatusEnum.ATIVO;
+    }
+
+    /**
+     * Cria uma sessão para um vínculo ativo carregado na unidade da sessão.
+     * A chave estrangeira composta também verifica o usuário no banco.
+     */
+    public static UsuarioSessaoModel criarComIdentidadeExterna(
+            UsuarioModel usuario,
+            UsuarioIdentidadeExternaModel vinculo,
+            String refreshTokenHash,
+            String accessTokenJti,
+            LocalDateTime expiraEm,
+            String ip,
+            String userAgent
+    ) {
+        if (usuario == null || usuario.getId() == null || usuario.getId() <= 0L
+                || vinculo == null || vinculo.getId() == null || vinculo.getId() <= 0L
+                || !vinculo.estaAtivo() || !usuario.getId().equals(vinculo.getIdUsuario())) {
+            throw new ValidacaoException("Vinculo externo incompativel com a sessao.");
+        }
+
+        var sessao = new UsuarioSessaoModel(usuario, refreshTokenHash, accessTokenJti, expiraEm, ip, userAgent);
+        sessao.idVinculoExterno = vinculo.getId();
+        return sessao;
     }
 
     public void revogar(Long idUsuario, String motivoRevogacao) {

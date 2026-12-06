@@ -2,6 +2,7 @@ package com.empresa.erp.core.security.jwt;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -12,8 +13,12 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTCreationException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
-import com.auth0.jwt.interfaces.DecodedJWT;
 import com.empresa.erp.core.exception.AccessTokenException;
+import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
+import org.springframework.beans.factory.support.ScopeNotActiveException;
 import com.empresa.erp.core.security.record.AccessTokenValidadoSecurity;
 import com.empresa.erp.core.security.record.TokenGeradoSecurity;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -22,6 +27,19 @@ import jakarta.annotation.PostConstruct;
 
 @Service
 public class TokenSecurity {
+
+    private static final String TIPO_ACCESS_TOKEN = "erp-access+jwt";
+
+    private final ContextoOrigemPersistencia contextoOrigem;
+    private final ContextoTenant contextoTenant;
+
+    public TokenSecurity(ContextoOrigemPersistencia contextoOrigem, ContextoTenant contextoTenant) {
+        this.contextoOrigem = contextoOrigem;
+        this.contextoTenant = contextoTenant;
+    }
+
+    @Value("${api.security.token.audience}")
+    private String audience;
 
     private static final int TAMANHO_MINIMO_SECRET = 32;
     private static final long TEMPO_MINIMO_EXPIRACAO_MINUTOS = 5;
@@ -39,6 +57,9 @@ public class TokenSecurity {
     void validarConfiguracao() {
         validarSecret();
         validarIssuer();
+        if (!StringUtils.hasText(audience)) {
+            throw new IllegalStateException("api.security.token.audience deve ser configurado");
+        }
         validarExpiracao();
     }
 
@@ -77,64 +98,104 @@ public class TokenSecurity {
     }
 
     public TokenGeradoSecurity gerarTokenComJti(UsuarioModel usuario) {
-        try {
-            String jti = UUID.randomUUID().toString();
+        Origem origem = contextoOrigem.getOrigem();
+        Long tenantId = origem == Origem.TENANT ? contextoTenant.getIdTenant() : null;
+        String jti = UUID.randomUUID().toString();
+        new AccessTokenValidadoSecurity(usuario.getEmail(), jti, usuario.getId(), origem, tenantId);
 
-            Algorithm algoritmo = Algorithm.HMAC256(secret);
-            String token = JWT.create()
+        try {
+            var jwt = JWT.create()
+                    .withHeader(Map.of("typ", TIPO_ACCESS_TOKEN))
                     .withIssuer(issuer)
+                    .withAudience(audience)
                     .withSubject(usuario.getEmail())
                     .withClaim("id", usuario.getId())
+                    .withClaim("origem", origem.name())
                     .withJWTId(jti)
-                    .withExpiresAt(dataExpiracao())
-                    .sign(algoritmo);
+                    .withExpiresAt(dataExpiracao());
 
-            return new TokenGeradoSecurity(token, jti);
+            if (origem == Origem.TENANT) {
+                jwt.withClaim("tenantId", tenantId);
+            }
+
+            return new TokenGeradoSecurity(jwt.sign(Algorithm.HMAC256(secret)), jti);
         } catch (JWTCreationException exception) {
-            throw new RuntimeException("erro ao gerar token jwt", exception);
+            throw new IllegalStateException("Falha ao gerar access token.");
         }
     }
 
     public AccessTokenValidadoSecurity validarAccessToken(String tokenJWT) {
-        var tokenDecodificado = verificarToken(tokenJWT);
+        if (!StringUtils.hasText(tokenJWT)) {
+            throw tokenInvalido();
+        }
 
-        return new AccessTokenValidadoSecurity(
-                tokenDecodificado.getSubject(),
-                tokenDecodificado.getId()
-        );
-    }
-
-    public String getSubject(String tokenJWT) {
-        return verificarToken(tokenJWT).getSubject();
-    }
-
-    public String getJti(String tokenJWT) {
-        return verificarToken(tokenJWT).getId();
-    }
-
-    private DecodedJWT verificarToken(String tokenJWT) {
         try {
-            var algoritmo = Algorithm.HMAC256(secret);
-
-            var tokenDecodificado = JWT.require(algoritmo)
+            var jwt = JWT.require(Algorithm.HMAC256(secret))
                     .withIssuer(issuer)
+                    .withAudience(audience)
+                    .withClaimPresence("exp")
                     .build()
                     .verify(tokenJWT);
 
-            if (!StringUtils.hasText(tokenDecodificado.getSubject())
-                    || !StringUtils.hasText(tokenDecodificado.getId())) {
-                throw new AccessTokenException(
-                        "Token JWT invalido: claims obrigatorias ausentes"
-                );
+            if (!TIPO_ACCESS_TOKEN.equals(jwt.getType()) || jwt.getExpiresAtAsInstant() == null) {
+                throw tokenInvalido();
             }
 
-            return tokenDecodificado;
-        } catch (JWTVerificationException exception) {
-            throw new AccessTokenException(
-                    "Token JWT invalido ou expirado",
-                    exception
+            var claimOrigem = jwt.getClaim("origem").as(Object.class);
+            if (!(claimOrigem instanceof String nomeOrigem)) {
+                throw tokenInvalido();
+            }
+
+            Origem origem = Origem.valueOf(nomeOrigem);
+            var claimTenant = jwt.getClaim("tenantId");
+            Long tenantId = null;
+            if (origem == Origem.TENANT) {
+                tenantId = lerId(claimTenant.as(Object.class));
+            } else if (!claimTenant.isMissing()) {
+                throw tokenInvalido();
+            }
+
+            var token = new AccessTokenValidadoSecurity(
+                    jwt.getSubject(),
+                    jwt.getId(),
+                    lerId(jwt.getClaim("id").as(Object.class)),
+                    origem,
+                    tenantId
             );
+
+            Origem origemAtual = contextoOrigem.getOrigem();
+            if (origemAtual != token.origem()
+                    || (origemAtual == Origem.TENANT && !token.tenantId().equals(contextoTenant.getIdTenant()))) {
+                throw tokenInvalido();
+            }
+
+            return token;
+        } catch (JWTVerificationException | IllegalArgumentException
+                | ScopeNotActiveException | ValidacaoException exception) {
+            throw tokenInvalido();
         }
+    }
+
+    public String getSubject(String tokenJWT) {
+        return validarAccessToken(tokenJWT).subject();
+    }
+
+    public String getJti(String tokenJWT) {
+        return validarAccessToken(tokenJWT).jti();
+    }
+
+    private static Long lerId(Object valor) {
+        if (valor instanceof Long id) {
+            return id;
+        }
+        if (valor instanceof Integer id) {
+            return id.longValue();
+        }
+        throw tokenInvalido();
+    }
+
+    private static AccessTokenException tokenInvalido() {
+        return new AccessTokenException("Token JWT invalido ou expirado.");
     }
 
     private Instant dataExpiracao() {

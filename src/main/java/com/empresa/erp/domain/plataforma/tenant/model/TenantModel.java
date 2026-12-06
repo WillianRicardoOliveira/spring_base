@@ -23,16 +23,9 @@ import lombok.NoArgsConstructor;
 /**
  * Representa um cliente SaaS e a localização lógica do seu banco empresarial.
  *
- * <p>O identificador é interno e não comprova autenticação ou autorização.
- * O estado inicial e o controle de acesso são definidos separadamente.</p>
+ * <p>O identificador é interno e não comprova autenticação ou autorização. O estado inicial e o controle de acesso são definidos separadamente.</p>
  */
-@Table(
-        name = "tenant",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_tenant_subdominio",
-                columnNames = "subdominio"
-        )
-)
+@Table(name = "tenant", uniqueConstraints = @UniqueConstraint(name = "uk_tenant_subdominio", columnNames = "subdominio"))
 @Entity(name = "TenantModel")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -64,14 +57,12 @@ public class TenantModel {
      */
     public TenantModel(SubdominioTenant subdominio) {
         if (subdominio == null) {
-            throw new ValidacaoException(
-                    "Subdominio do tenant obrigatorio."
-            );
+            throw new ValidacaoException("Subdominio do tenant obrigatorio.");
         }
-
         this.subdominio = subdominio.valor();
         this.acessoHabilitado = false;
         this.localizacaoBancoTenantId = null;
         this.estadoCicloVida = EstadoCicloVidaTenant.EM_PROVISIONAMENTO;
     }
+    
 }

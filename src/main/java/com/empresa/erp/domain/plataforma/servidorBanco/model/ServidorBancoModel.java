@@ -23,16 +23,9 @@ import lombok.NoArgsConstructor;
 /**
  * Representa um servidor de banco cadastrado e administrado pela plataforma.
  *
- * <p>O estado administrativo não comprova a disponibilidade, a saúde técnica
- * ou a segurança do endpoint.</p>
+ * <p>O estado administrativo não comprova a disponibilidade, a saúde técnica ou a segurança do endpoint.</p>
  */
-@Table(
-        name = "servidor_banco",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_servidor_banco_hostname_porta",
-                columnNames = {"hostname", "porta"}
-        )
-)
+@Table(name = "servidor_banco", uniqueConstraints = @UniqueConstraint(name = "uk_servidor_banco_hostname_porta", columnNames = {"hostname", "porta"}))
 @Entity(name = "ServidorBancoModel")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -67,17 +60,12 @@ public class ServidorBancoModel {
         if (hostname == null) {
             throw new ValidacaoException("Hostname do servidor de banco obrigatorio.");
         }
-
-        if (porta == null
-                || porta < PORTA_MINIMA
-                || porta > PORTA_MAXIMA) {
-            throw new ValidacaoException(
-                    "Porta do servidor de banco invalida."
-            );
+        if (porta == null || porta < PORTA_MINIMA || porta > PORTA_MAXIMA) {
+            throw new ValidacaoException("Porta do servidor de banco invalida.");
         }
-
         this.hostname = hostname.valor();
         this.porta = porta;
         this.estadoServidor = EstadoServidorBanco.INATIVO;
     }
+    
 }

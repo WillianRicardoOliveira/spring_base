@@ -1,7 +1,10 @@
 package com.empresa.erp.core.security.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,12 +17,18 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.empresa.erp.core.exception.TratarErros;
@@ -250,6 +259,9 @@ class AutenticacaoControllerTest {
         )
                 .andExpect(
                         status().isUnauthorized()
+                )
+                .andExpect(jsonPath("$.erro").value("NAO_AUTENTICADO"))
+                .andExpect(jsonPath("$.mensagem").value("Credenciais invalidas")
                 );
 
         verify(usuarioLoginTentativaService)
@@ -772,5 +784,78 @@ class AutenticacaoControllerTest {
         );
 
         return usuario;
+    }
+
+    @Test
+    void devolveAMesmaRespostaParaUsuarioDesconhecidoOuContaDesabilitada() throws Exception {
+        when(manager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new UsernameNotFoundException("diagnostico interno"))
+                .thenThrow(new DisabledException("diagnostico interno"));
+
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            enviarLogin()
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.erro").value("NAO_AUTENTICADO"))
+                    .andExpect(jsonPath("$.mensagem").value("Credenciais invalidas"));
+        }
+
+        verify(usuarioLoginTentativaService).registrarFalha("usuario@teste.com");
+        verifyNoInteractions(tokenService, usuarioSessaoService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(EtapaOperacional.class)
+    void falhaOperacionalNaoContaComoCredencialInvalidaNemRetornaTokens(EtapaOperacional etapa)
+            throws Exception {
+        var usuario = new UsuarioModel(new UsuarioRecord("usuario@teste.com", "Senha@123"), "hash");
+        var principal = new UsuarioAutenticado(usuario, List.of());
+
+        if (etapa == EtapaOperacional.AUTENTICACAO) {
+            when(manager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                    .thenThrow(new InternalAuthenticationServiceException("diagnostico interno"));
+        } else {
+            when(manager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                    .thenReturn(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+            if (etapa == EtapaOperacional.EMISSAO) {
+                when(tokenService.gerarTokenComJti(usuario))
+                        .thenThrow(new IllegalStateException("diagnostico interno"));
+            } else {
+                when(tokenService.gerarTokenComJti(usuario))
+                        .thenReturn(new TokenGeradoSecurity("jwt-sintetico", "jti-sintetico"));
+                when(usuarioSessaoService.criarSessao(
+                        eq(usuario), eq("jti-sintetico"), nullable(String.class), nullable(String.class)
+                )).thenThrow(new IllegalStateException("diagnostico interno"));
+            }
+        }
+
+        var resultado = enviarLogin()
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+        if (etapa == EtapaOperacional.AUTENTICACAO) {
+            resultado.andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.mensagem").value("Falha na autenticacao"));
+        } else {
+            resultado.andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.mensagem").value("Erro interno do servidor"));
+        }
+
+        verify(usuarioLoginTentativaService, never()).registrarFalha(any());
+        if (etapa == EtapaOperacional.SESSAO) {
+            verify(usuarioSessaoService).criarSessao(
+                    eq(usuario), eq("jti-sintetico"), nullable(String.class), nullable(String.class)
+            );
+        } else {
+            verifyNoInteractions(usuarioSessaoService);
+        }
+    }
+
+    private ResultActions enviarLogin() throws Exception {
+        return mockMvc.perform(post("/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginSecurity("usuario@teste.com", "Senha@123"))));
+    }
+
+    private enum EtapaOperacional {
+        AUTENTICACAO, EMISSAO, SESSAO
     }
 }

@@ -10,24 +10,18 @@ import com.empresa.erp.domain.plataforma.tenant.model.TenantModel;
 /**
  * Consulta candidatos a tenant no catálogo central da plataforma.
  *
- * <p>O resultado exige acesso habilitado, estado de ciclo de vida informado
- * e localização referenciada. Não substitui a validação completa da
- * localização, do servidor, do schema, da autenticação ou da autorização.</p>
+ * <p>O resultado exige acesso habilitado, estado de ciclo de vida informado e localização referenciada. Não substitui a validação completa da localização, do servidor, do schema, da autenticação ou da autorização.</p>
  */
-public interface TenantPlataformaRepository
-        extends Repository<TenantModel, Long> {
+public interface TenantPlataformaRepository extends Repository<TenantModel, Long> {
 
     /**
-     * Localiza um tenant pelo subdomínio canônico e pelos critérios de
-     * elegibilidade informados.
+     * Localiza um tenant pelo subdomínio canônico e pelos critérios de elegibilidade informados.
      *
      * @param subdominio - Subdomínio canônico previamente normalizado e validado.
      * @param estadoCicloVida - Estado exigido; para acesso empresarial, deve ser ATIVO.
      * @return Candidato às verificações adicionais, ou {@code Optional} vazio.
      */
     Optional<TenantModel>
-            findBySubdominioAndAcessoHabilitadoTrueAndEstadoCicloVidaAndLocalizacaoBancoTenantIdIsNotNull(
-                    String subdominio,
-                    EstadoCicloVidaTenant estadoCicloVida
-            );
+            findBySubdominioAndAcessoHabilitadoTrueAndEstadoCicloVidaAndLocalizacaoBancoTenantIdIsNotNull(String subdominio, EstadoCicloVidaTenant estadoCicloVida);
+    
 }

@@ -59,9 +59,9 @@ public class FilterSecurity extends OncePerRequestFilter {
         var usuarioAutenticado =
                 usuarioAutenticadoService.buscarPorEmail(accessToken.subject());
 
-        if (usuarioAutenticado == null) {
+        if (usuarioAutenticado == null || !accessToken.usuarioId().equals(usuarioAutenticado.getId())) {
             throw new AccessTokenException(
-                    "Usuario do token JWT inexistente ou inativo"
+                    "Identidade do token JWT invalida"
             );
         }
 

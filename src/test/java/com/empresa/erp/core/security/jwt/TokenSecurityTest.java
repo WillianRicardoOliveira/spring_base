@@ -4,16 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Properties;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.empresa.erp.core.exception.AccessTokenException;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
 
@@ -23,15 +34,14 @@ class TokenSecurityTest {
     private static final String ISSUER = "erp-test";
     private static final Long EXPIRATION_MINUTES = 120L;
 
+    private static final String AUDIENCE = "erp-api-teste";
+    private static final String TIPO = "erp-access+jwt";
+
     private TokenSecurity tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new TokenSecurity();
-
-        ReflectionTestUtils.setField(tokenService, "secret", SECRET);
-        ReflectionTestUtils.setField(tokenService, "issuer", ISSUER);
-        ReflectionTestUtils.setField(tokenService, "expirationMinutes", EXPIRATION_MINUTES);
+        tokenService = criarTokenSecurity(SECRET, ISSUER, EXPIRATION_MINUTES);
 
         tokenService.validarConfiguracao();
     }
@@ -197,6 +207,10 @@ class TokenSecurityTest {
                 .build()
                 .verify(token);
 
+        assertThat(jwt.getAudience()).containsExactly(AUDIENCE);
+        assertThat(jwt.getType()).isEqualTo(TIPO);
+        assertThat(jwt.getClaim("origem").asString()).isEqualTo("PLATAFORMA");
+        assertThat(jwt.getClaim("tenantId").isMissing()).isTrue();
         assertThat(jwt.getSubject()).isEqualTo("usuario@teste.com");
         assertThat(jwt.getClaim("id").asLong()).isEqualTo(1L);
         assertThat(jwt.getId()).isNotBlank();
@@ -218,6 +232,10 @@ class TokenSecurityTest {
         assertThat(tokenGerado.token()).isNotBlank();
         assertThat(tokenGerado.jti()).isNotBlank();
         assertThat(jwt.getId()).isEqualTo(tokenGerado.jti());
+        assertThat(jwt.getAudience()).containsExactly(AUDIENCE);
+        assertThat(jwt.getType()).isEqualTo(TIPO);
+        assertThat(jwt.getClaim("origem").asString()).isEqualTo("PLATAFORMA");
+        assertThat(jwt.getClaim("tenantId").isMissing()).isTrue();
         assertThat(jwt.getSubject()).isEqualTo("usuario@teste.com");
         assertThat(jwt.getClaim("id").asLong()).isEqualTo(1L);
     }
@@ -239,12 +257,7 @@ class TokenSecurityTest {
     @Test
     @DisplayName("Deve retornar subject de token JWT valido")
     void deveRetornarSubjectDeTokenJwtValido() {
-        var token = JWT.create()
-                .withIssuer(ISSUER)
-                .withSubject("usuario@teste.com")
-                .withClaim("id", 1L)
-                .withJWTId("jti-teste")
-                .withExpiresAt(Instant.now().plusSeconds(3600))
+        var token = builderPlataforma(ISSUER, Instant.now().plusSeconds(3600))
                 .sign(Algorithm.HMAC256(SECRET));
 
         var subject = tokenService.getSubject(token);
@@ -255,12 +268,7 @@ class TokenSecurityTest {
     @Test
     @DisplayName("Deve retornar jti de token JWT valido")
     void deveRetornarJtiDeTokenJwtValido() {
-        var token = JWT.create()
-                .withIssuer(ISSUER)
-                .withSubject("usuario@teste.com")
-                .withClaim("id", 1L)
-                .withJWTId("jti-teste")
-                .withExpiresAt(Instant.now().plusSeconds(3600))
+        var token = builderPlataforma(ISSUER, Instant.now().plusSeconds(3600))
                 .sign(Algorithm.HMAC256(SECRET));
 
         var jti = tokenService.getJti(token);
@@ -273,23 +281,18 @@ class TokenSecurityTest {
     void deveBloquearLeituraDeJtiQuandoTokenJwtForInvalido() {
         assertThatThrownBy(() -> tokenService.getJti("token-invalido"))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Token JWT invalido ou expirado");
+                .hasMessage("Token JWT invalido ou expirado.");
     }
 
     @Test
     @DisplayName("Deve bloquear leitura de jti quando issuer for invalido")
     void deveBloquearLeituraDeJtiQuandoIssuerForInvalido() {
-        var token = JWT.create()
-                .withIssuer("outro-issuer")
-                .withSubject("usuario@teste.com")
-                .withClaim("id", 1L)
-                .withJWTId("jti-teste")
-                .withExpiresAt(Instant.now().plusSeconds(3600))
+        var token = builderPlataforma("outro-issuer", Instant.now().plusSeconds(3600))
                 .sign(Algorithm.HMAC256(SECRET));
 
         assertThatThrownBy(() -> tokenService.getJti(token))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Token JWT invalido ou expirado");
+                .hasMessage("Token JWT invalido ou expirado.");
     }
 
     @Test
@@ -297,39 +300,169 @@ class TokenSecurityTest {
     void deveBloquearTokenJwtInvalido() {
         assertThatThrownBy(() -> tokenService.getSubject("token-invalido"))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Token JWT invalido ou expirado");
+                .hasMessage("Token JWT invalido ou expirado.");
     }
 
     @Test
     @DisplayName("Deve bloquear token JWT com issuer invalido")
     void deveBloquearTokenJwtComIssuerInvalido() {
-        var token = JWT.create()
-                .withIssuer("outro-issuer")
-                .withSubject("usuario@teste.com")
-                .withClaim("id", 1L)
-                .withJWTId("jti-teste")
-                .withExpiresAt(Instant.now().plusSeconds(3600))
+        var token = builderPlataforma("outro-issuer", Instant.now().plusSeconds(3600))
                 .sign(Algorithm.HMAC256(SECRET));
 
         assertThatThrownBy(() -> tokenService.getSubject(token))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Token JWT invalido ou expirado");
+                .hasMessage("Token JWT invalido ou expirado.");
     }
 
     @Test
     @DisplayName("Deve bloquear token JWT expirado")
     void deveBloquearTokenJwtExpirado() {
-        var token = JWT.create()
-                .withIssuer(ISSUER)
-                .withSubject("usuario@teste.com")
-                .withClaim("id", 1L)
-                .withJWTId("jti-teste")
-                .withExpiresAt(Instant.now().minusSeconds(60))
+        var token = builderPlataforma(ISSUER, Instant.now().minusSeconds(60))
                 .sign(Algorithm.HMAC256(SECRET));
 
         assertThatThrownBy(() -> tokenService.getSubject(token))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessage("Token JWT invalido ou expirado");
+                .hasMessage("Token JWT invalido ou expirado.");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void exigeAudienciaNaConfiguracao(String audiencia) {
+        ReflectionTestUtils.setField(tokenService, "audience", audiencia);
+        assertThatThrownBy(tokenService::validarConfiguracao)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("api.security.token.audience deve ser configurado");
+    }
+
+    @Test
+    void emiteEValidaIdentidadeEmpresarial() {
+        var emissor = criarServicoNoContexto(42L);
+        var resultado = emissor.gerarTokenComJti(criarUsuario(7L, "usuario@teste.com"));
+        var validado = emissor.validarAccessToken(resultado.token());
+
+        assertThat(validado.usuarioId()).isEqualTo(7L);
+        assertThat(validado.origem()).isEqualTo(Origem.TENANT);
+        assertThat(validado.tenantId()).isEqualTo(42L);
+        assertThat(validado.jti()).isEqualTo(resultado.jti());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"aud", "exp", "sub", "jti", "id", "origem"})
+    void rejeitaClaimObrigatoriaAusente(String claim) {
+        var dados = claimsPlataforma();
+        dados.remove(claim);
+        rejeitar(tokenService, assinar(dados, TIPO));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "aud, outra-api", "sub, ' '", "jti, ' '", "id, '1'",
+            "origem, DESCONHECIDA", "origem, tenant"
+    })
+    void rejeitaClaimComValorOuTipoInvalido(String claim, String valor) {
+        var dados = claimsPlataforma();
+        dados.put(claim, valor);
+        rejeitar(tokenService, assinar(dados, TIPO));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void rejeitaIdentificadoresNaoPositivos(long id) {
+        var dados = claimsPlataforma();
+        dados.put("id", id);
+        rejeitar(tokenService, assinar(dados, TIPO));
+
+        dados.put("id", 7L);
+        dados.put("origem", "TENANT");
+        dados.put("tenantId", id);
+        rejeitar(criarServicoNoContexto(42L), assinar(dados, TIPO));
+    }
+
+    @Test
+    void rejeitaTenantAusenteOuDeTipoInvalidoNaOrigemEmpresarial() {
+        var dados = claimsPlataforma();
+        dados.put("origem", "TENANT");
+        var validador = criarServicoNoContexto(42L);
+        rejeitar(validador, assinar(dados, TIPO));
+        dados.put("tenantId", "42");
+        rejeitar(validador, assinar(dados, TIPO));
+    }
+
+    @Test
+    void rejeitaTenantNaOrigemPlataforma() {
+        var dados = claimsPlataforma();
+        dados.put("tenantId", 42L);
+        rejeitar(tokenService, assinar(dados, TIPO));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"JWT", "erp-convite+jwt", "erp-refresh+jwt"})
+    void rejeitaTiposDiferentesDeAccessToken(String tipo) {
+        rejeitar(tokenService, assinar(claimsPlataforma(), tipo));
+    }
+
+    @Test
+    void rejeitaTokenLegadoComAssinaturaValida() {
+        var dados = claimsPlataforma();
+        dados.remove("origem");
+        dados.remove("aud");
+        rejeitar(tokenService, assinar(dados, "JWT"));
+    }
+
+    @Test
+    void rejeitaTokenEmOrigemOuTenantDiferente() {
+        var empresa = criarServicoNoContexto(42L);
+        var outraEmpresa = criarServicoNoContexto(43L);
+        var usuario = criarUsuario(7L, "usuario@teste.com");
+        var jwtEmpresa = empresa.gerarToken(usuario);
+        rejeitar(tokenService, jwtEmpresa);
+        rejeitar(outraEmpresa, jwtEmpresa);
+        rejeitar(empresa, tokenService.gerarToken(usuario));
+    }
+
+    @Test
+    void rejeitaTokenAssinadoComOutraChave() {
+        var jwt = builderPlataforma(ISSUER, Instant.now().plusSeconds(60))
+                .sign(Algorithm.HMAC256(SECRET + "-diferente"));
+        rejeitar(tokenService, jwt);
+    }
+
+    private TokenSecurity criarServicoNoContexto(Long tenantId) {
+        var tenant = new ContextoTenant();
+        var origem = new ContextoOrigemPersistencia(tenant);
+        tenant.definir(tenantId);
+        origem.definirTenant();
+        var service = configurar(new TokenSecurity(origem, tenant), SECRET, ISSUER, EXPIRATION_MINUTES);
+        service.validarConfiguracao();
+        return service;
+    }
+
+    private static Map<String, Object> claimsPlataforma() {
+        return new HashMap<>(Map.of(
+                "iss", ISSUER, "aud", AUDIENCE, "sub", "usuario@teste.com",
+                "id", 7L, "origem", "PLATAFORMA", "jti", "jti-teste",
+                "exp", Instant.now().plusSeconds(3600).getEpochSecond()
+        ));
+    }
+
+    private static String assinar(Map<String, Object> dados, String tipo) {
+        return JWT.create().withHeader(Map.of("typ", tipo)).withPayload(dados)
+                .sign(Algorithm.HMAC256(SECRET));
+    }
+
+    private static JWTCreator.Builder builderPlataforma(String issuer, Instant expiraEm) {
+        return JWT.create().withHeader(Map.of("typ", TIPO))
+                .withIssuer(issuer).withAudience(AUDIENCE).withSubject("usuario@teste.com")
+                .withClaim("id", 1L).withClaim("origem", "PLATAFORMA")
+                .withJWTId("jti-teste").withExpiresAt(expiraEm);
+    }
+
+    private static void rejeitar(TokenSecurity service, String jwt) {
+        assertThatThrownBy(() -> service.validarAccessToken(jwt))
+                .isInstanceOf(AccessTokenException.class)
+                .hasMessage("Token JWT invalido ou expirado.")
+                .hasNoCause();
     }
 
     private TokenSecurity criarTokenSecurity(
@@ -337,8 +470,16 @@ class TokenSecurityTest {
             String issuer,
             Long expirationMinutes
     ) {
-        var tokenSecurity = new TokenSecurity();
+        var tenant = new ContextoTenant();
+        var origem = new ContextoOrigemPersistencia(tenant);
+        origem.definirPlataforma();
+        return configurar(new TokenSecurity(origem, tenant), secret, issuer, expirationMinutes);
+    }
 
+    private TokenSecurity configurar(
+            TokenSecurity tokenSecurity, String secret, String issuer, Long expirationMinutes
+    ) {
+        ReflectionTestUtils.setField(tokenSecurity, "audience", AUDIENCE);
         ReflectionTestUtils.setField(tokenSecurity, "secret", secret);
         ReflectionTestUtils.setField(tokenSecurity, "issuer", issuer);
         ReflectionTestUtils.setField(tokenSecurity, "expirationMinutes", expirationMinutes);

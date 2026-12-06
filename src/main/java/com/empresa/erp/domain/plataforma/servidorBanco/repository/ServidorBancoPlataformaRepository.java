@@ -10,11 +10,9 @@ import com.empresa.erp.domain.plataforma.servidorBanco.model.ServidorBancoModel;
 /**
  * Consulta servidores de banco cadastrados no catálogo central da plataforma.
  *
- * <p>O estado administrativo não confirma a disponibilidade ou a saúde técnica
- * do servidor.</p>
+ * <p>O estado administrativo não confirma a disponibilidade ou a saúde técnica do servidor.</p>
  */
-public interface ServidorBancoPlataformaRepository
-        extends Repository<ServidorBancoModel, Long> {
+public interface ServidorBancoPlataformaRepository extends Repository<ServidorBancoModel, Long> {
 
     /**
      * Localiza o servidor pelo identificador e estado informado.
@@ -23,8 +21,6 @@ public interface ServidorBancoPlataformaRepository
      * @param estadoServidor - Estado administrativo esperado.
      * @return Servidor encontrado ou {@code Optional} vazio.
      */
-    Optional<ServidorBancoModel> findByIdAndEstadoServidor(
-            Long id,
-            EstadoServidorBanco estadoServidor
-    );
+    Optional<ServidorBancoModel> findByIdAndEstadoServidor(Long id, EstadoServidorBanco estadoServidor);
+    
 }

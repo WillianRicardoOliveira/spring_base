@@ -15,6 +15,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
 import com.empresa.erp.core.tenant.identificador.SubdominioTenant;
 import com.empresa.erp.core.tenant.service.ResolucaoTenantService;
 
@@ -55,6 +56,7 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
     private static final Pattern PADRAO_HOST_NUMERICO =
             Pattern.compile("[0-9.]+");
 
+    private final ContextoOrigemPersistencia contextoOrigem;
     private final ResolucaoTenantService resolucaoTenantService;
     private final String dominioBase;
     private final Set<String> hostsPlataforma;
@@ -65,6 +67,7 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
     /**
      * Cria o filtro com os domínios e matchers definidos para o ambiente.
      *
+     * @param contextoOrigem - Contexto da origem validada da requisição.
      * @param resolucaoTenantService - Serviço de validação do catálogo central.
      * @param dominioBase - Domínio-base canônico configurado externamente.
      * @param hostsPlataforma - Lista explícita dos hosts da plataforma.
@@ -76,6 +79,7 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
      *         inválida ou duplicada, ou se os matchers não forem fornecidos.
      */
     public ResolucaoTenantFilter(
+            ContextoOrigemPersistencia contextoOrigem,
             ResolucaoTenantService resolucaoTenantService,
             String dominioBase,
             List<String> hostsPlataforma,
@@ -83,7 +87,8 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
             RequestMatcher rotasPermitidasNaPlataforma,
             ObjectMapper objectMapper
     ) {
-        if (resolucaoTenantService == null
+        if (contextoOrigem == null
+                || resolucaoTenantService == null
                 || rotasPlataforma == null
                 || rotasPermitidasNaPlataforma == null
                 || objectMapper == null) {
@@ -92,6 +97,7 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
             );
         }
 
+        this.contextoOrigem = contextoOrigem;
         this.resolucaoTenantService = resolucaoTenantService;
         this.dominioBase = validarHostConfigurado(dominioBase);
         this.rotasPlataforma = rotasPlataforma;
@@ -151,6 +157,13 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
                 return;
             }
 
+            try {
+                contextoOrigem.definirPlataforma();
+            } catch (ValidacaoException exception) {
+                rejeitar(response);
+                return;
+            }
+
             filterChain.doFilter(request, response);
             return;
         }
@@ -178,6 +191,7 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
 
         try {
             resolucaoTenantService.resolver(subdominio);
+            contextoOrigem.definirTenant();
         } catch (ValidacaoException exception) {
             rejeitar(response);
             return;

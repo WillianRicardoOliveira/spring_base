@@ -1,9 +1,11 @@
 package com.empresa.erp.core.security.service;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.support.ScopeNotActiveException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -13,26 +15,26 @@ import org.springframework.util.StringUtils;
 import com.empresa.erp.core.exception.SsoAuthenticationException;
 import com.empresa.erp.core.security.record.SsoLoginSecurity;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
-import com.empresa.erp.domain.usuario.repository.UsuarioRepository;
+import com.empresa.erp.core.exception.ValidacaoException;
 
 @Service
 public class SsoSecurity {
 
     private final ObjectProvider<JwtDecoder> jwtDecoderProvider;
-    private final UsuarioRepository usuarioRepository;
+    private final UsuarioAutenticadoService usuarioAutenticadoService;
     private final String emailClaim;
     private final String audience;
     private final String scope;
 
     public SsoSecurity(
             ObjectProvider<JwtDecoder> jwtDecoderProvider,
-            UsuarioRepository usuarioRepository,
+            UsuarioAutenticadoService usuarioAutenticadoService,
             @Value("${sso.claim.email:email}") String emailClaim,
             @Value("${sso.audience:}") String audience,
             @Value("${sso.scope:}") String scope
     ) {
         this.jwtDecoderProvider = jwtDecoderProvider;
-        this.usuarioRepository = usuarioRepository;
+        this.usuarioAutenticadoService = usuarioAutenticadoService;
         this.emailClaim = emailClaim;
         this.audience = audience;
         this.scope = scope;
@@ -65,24 +67,17 @@ public class SsoSecurity {
 
             String email = extrairEmail(jwt);
 
-            UsuarioModel usuario =
-                    usuarioRepository
-                            .findByEmailIgnoreCase(email);
-
-            if (
-                    usuario == null ||
-                    !usuario.isEnabled()
-            ) {
-                throw new SsoAuthenticationException(
-                        "Usuario nao autorizado para SSO"
-                );
+            var usuario = usuarioAutenticadoService.buscarPorEmail(email);
+            if (usuario == null) {
+                throw new SsoAuthenticationException("Usuario nao autorizado para SSO");
             }
 
-            return usuario;
+            return usuario.getUsuario();
+        } catch (ScopeNotActiveException | ValidacaoException exception) {
+            throw new SsoAuthenticationException("Usuario nao autorizado para SSO");
         } catch (JwtException exception) {
             throw new SsoAuthenticationException(
-                    "Token SSO invalido ou expirado",
-                    exception
+                    "Token SSO invalido ou expirado"
             );
         }
     }
@@ -114,7 +109,7 @@ public class SsoSecurity {
 
         return email
                 .trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
     }
 
     private String claimComoTexto(

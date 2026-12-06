@@ -1,16 +1,20 @@
 package com.empresa.erp.core.security.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -19,13 +23,18 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.exception.AccessTokenException;
 import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.model.UsuarioAutenticado;
 import com.empresa.erp.core.security.record.AccessTokenValidadoSecurity;
 import com.empresa.erp.core.security.service.UsuarioAutenticadoService;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 
@@ -53,6 +62,11 @@ class FilterSecurityTest {
                 usuarioAutenticadoService,
                 usuarioSessaoService
         );
+    }
+
+    @AfterEach
+    void limparContexto() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -94,10 +108,11 @@ class FilterSecurityTest {
         var accessToken =
                 new AccessTokenValidadoSecurity(
                         "admin@futuro.com",
-                        "jti-valido"
+                        "jti-valido", 7L, Origem.PLATAFORMA, null
                 );
 
-        var usuario = new UsuarioModel();
+        var usuario = mock(UsuarioModel.class);
+        when(usuario.getId()).thenReturn(7L);
 
         var usuarioAutenticado =
                 new UsuarioAutenticado(
@@ -159,7 +174,7 @@ class FilterSecurityTest {
         var accessToken =
                 new AccessTokenValidadoSecurity(
                         "admin@futuro.com",
-                        "jti-valido"
+                        "jti-valido", 7L, Origem.PLATAFORMA, null
                 );
 
         when(tokenService.validarAccessToken("token-valido"))
@@ -263,7 +278,7 @@ class FilterSecurityTest {
         var accessToken =
                 new AccessTokenValidadoSecurity(
                         "admin@futuro.com",
-                        "jti-revogado"
+                        "jti-revogado", 7L, Origem.PLATAFORMA, null
                 );
 
         when(tokenService.validarAccessToken("token-revogado"))
@@ -323,5 +338,87 @@ class FilterSecurityTest {
         verifyNoInteractions(tokenService);
         verifyNoInteractions(usuarioAutenticadoService);
         verifyNoInteractions(usuarioSessaoService);
+    }
+
+    @Test
+    void deveRejeitarIdDivergenteELimparAutenticacaoAnterior() throws Exception {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        request.addHeader("Authorization", "Bearer token-valido");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("anterior", null, List.of())
+        );
+        when(tokenService.validarAccessToken("token-valido")).thenReturn(
+                new AccessTokenValidadoSecurity("admin@futuro.com", "jti-valido", 7L, Origem.TENANT, 10L)
+        );
+        when(usuarioSessaoService.accessTokenEstaAtivo("jti-valido")).thenReturn(true);
+        var usuario = mock(UsuarioModel.class);
+        when(usuario.getId()).thenReturn(8L);
+        when(usuarioAutenticadoService.buscarPorEmail("admin@futuro.com"))
+                .thenReturn(new UsuarioAutenticado(usuario, List.of()));
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(chain.getRequest()).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "TENANT, 11",
+            "PLATAFORMA,",
+            ","
+    })
+    void deveRejeitarTokenDeOutroContextoAntesDeConsultarSessao(
+            Origem origemDestino,
+            Long tenantDestino
+    ) throws Exception {
+        var tenant = new ContextoTenant();
+        var origem = new ContextoOrigemPersistencia(tenant);
+        tenant.definir(10L);
+        origem.definirTenant();
+        var emissor = tokenSecurityReal(origem, tenant);
+        var usuario = mock(UsuarioModel.class);
+        when(usuario.getId()).thenReturn(7L);
+        when(usuario.getEmail()).thenReturn("admin@futuro.com");
+        String token = emissor.gerarToken(usuario);
+
+        var contextoDestino = new ContextoTenant();
+        var origemAtual = new ContextoOrigemPersistencia(contextoDestino);
+        if (origemDestino == Origem.TENANT) {
+            contextoDestino.definir(tenantDestino);
+            origemAtual.definirTenant();
+        } else if (origemDestino == Origem.PLATAFORMA) {
+            origemAtual.definirPlataforma();
+        }
+
+        var filtro = new FilterSecurity(
+                tokenSecurityReal(origemAtual, contextoDestino),
+                usuarioAutenticadoService,
+                usuarioSessaoService
+        );
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        filtro.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(chain.getRequest()).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        // A rejeição independe da existência do mesmo ID ou e-mail no destino.
+        verifyNoInteractions(usuarioSessaoService, usuarioAutenticadoService);
+    }
+
+    private TokenSecurity tokenSecurityReal(ContextoOrigemPersistencia origem, ContextoTenant tenant) {
+        var service = new TokenSecurity(origem, tenant);
+        ReflectionTestUtils.setField(service, "secret", "segredo-sintetico-exclusivo-para-teste");
+        ReflectionTestUtils.setField(service, "issuer", "erp-teste");
+        ReflectionTestUtils.setField(service, "audience", "api-erp-teste");
+        ReflectionTestUtils.setField(service, "expirationMinutes", 5L);
+        return service;
     }
 }

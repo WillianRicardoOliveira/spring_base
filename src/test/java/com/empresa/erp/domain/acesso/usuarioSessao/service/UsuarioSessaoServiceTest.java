@@ -2,7 +2,11 @@ package com.empresa.erp.domain.acesso.usuarioSessao.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -14,6 +18,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import com.empresa.erp.core.exception.RefreshTokenException;
 import com.empresa.erp.core.exception.ValidacaoException;
@@ -21,7 +28,10 @@ import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.record.TokenGeradoSecurity;
 import com.empresa.erp.domain.acesso.usuarioSessao.model.UsuarioSessaoModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.repository.UsuarioSessaoRepository;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.domain.base.model.StatusEnum;
+import com.empresa.erp.domain.plataforma.acesso.usuarioSessao.repository.UsuarioSessaoPlataformaRepository;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
 
@@ -29,15 +39,28 @@ class UsuarioSessaoServiceTest {
 
     private UsuarioSessaoRepository repository;
     private TokenSecurity tokenSecurity;
+    private UsuarioSessaoPlataformaRepository sessoesPlataforma;
+    private PlatformTransactionManager transacaoPlataforma;
+    private PlatformTransactionManager transacaoTenant;
     private UsuarioSessaoService service;
 
     @BeforeEach
     void setUp() {
-        repository = org.mockito.Mockito.mock(UsuarioSessaoRepository.class);
-        tokenSecurity = org.mockito.Mockito.mock(TokenSecurity.class);
-        service = new UsuarioSessaoService(repository, tokenSecurity);
+        repository = mock(UsuarioSessaoRepository.class);
+        sessoesPlataforma = mock(UsuarioSessaoPlataformaRepository.class);
+        tokenSecurity = mock(TokenSecurity.class);
+        transacaoPlataforma = mock(PlatformTransactionManager.class);
+        transacaoTenant = mock(PlatformTransactionManager.class);
+        when(transacaoPlataforma.getTransaction(any(TransactionDefinition.class)))
+                .thenAnswer(chamada -> new SimpleTransactionStatus());
+        when(transacaoTenant.getTransaction(any(TransactionDefinition.class)))
+                .thenAnswer(chamada -> new SimpleTransactionStatus());
 
-        ReflectionTestUtils.setField(service, "refreshTokenExpirationDays", 7L);
+        var tenant = new ContextoTenant();
+        tenant.definir(9L);
+        var origem = new ContextoOrigemPersistencia(tenant);
+        origem.definirTenant();
+        configurarServico(origem);
     }
 
     @Test
@@ -49,6 +72,8 @@ class UsuarioSessaoServiceTest {
 
         ArgumentCaptor<UsuarioSessaoModel> captor = ArgumentCaptor.forClass(UsuarioSessaoModel.class);
         verify(repository).save(captor.capture());
+        verify(transacaoTenant).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
+        verifyNoInteractions(transacaoPlataforma, sessoesPlataforma);
 
         UsuarioSessaoModel sessao = captor.getValue();
 
@@ -66,13 +91,14 @@ class UsuarioSessaoServiceTest {
     @Test
     @DisplayName("Deve renovar sessao com sucesso")
     void deveRenovarSessaoComSucesso() {
+        usarPlataforma();
         var usuario = criarUsuario(1L, "admin@futuro.com");
         String refreshTokenAtual = "refresh-token-atual";
         String refreshTokenHashAtual = service.gerarHash(refreshTokenAtual);
 
         var sessao = criarSessao(usuario, refreshTokenHashAtual, "jti-antigo");
 
-        when(repository.findByRefreshTokenHashAndStatus(refreshTokenHashAtual, StatusEnum.ATIVO))
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(refreshTokenHashAtual, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(sessao));
         when(tokenSecurity.gerarTokenComJti(usuario))
                 .thenReturn(new TokenGeradoSecurity("novo-jwt-token", "novo-jti"));
@@ -87,19 +113,20 @@ class UsuarioSessaoServiceTest {
         assertThat(sessao.getStatus()).isEqualTo(StatusEnum.ATIVO);
         assertThat(sessao.estaAtiva()).isTrue();
 
-        verify(repository).findByRefreshTokenHashAndStatus(refreshTokenHashAtual, StatusEnum.ATIVO);
+        verify(sessoesPlataforma).findByRefreshTokenHashAndStatus(refreshTokenHashAtual, StatusEnum.ATIVO);
         verify(tokenSecurity).gerarTokenComJti(usuario);
     }
 
     @Test
     @DisplayName("Deve revogar sessao com sucesso")
     void deveRevogarSessaoComSucesso() {
+        usarPlataforma();
         var usuario = criarUsuario(1L, "admin@futuro.com");
         String refreshToken = "refresh-token-logout";
         String refreshTokenHash = service.gerarHash(refreshToken);
         var sessao = criarSessao(usuario, refreshTokenHash, "jti-atual");
 
-        when(repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(sessao));
 
         service.revogarSessao(refreshToken);
@@ -110,7 +137,7 @@ class UsuarioSessaoServiceTest {
         assertThat(sessao.getMotivoRevogacao()).isEqualTo("LOGOUT");
         assertThat(sessao.estaAtiva()).isFalse();
 
-        verify(repository).findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO);
+        verify(sessoesPlataforma).findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO);
     }
 
     @Test
@@ -223,10 +250,11 @@ class UsuarioSessaoServiceTest {
     @Test
     @DisplayName("Deve bloquear revogacao com refresh token invalido")
     void deveBloquearRevogacaoComRefreshTokenInvalido() {
+        usarPlataforma();
         String refreshToken = "refresh-token-invalido";
         String refreshTokenHash = service.gerarHash(refreshToken);
 
-        when(repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.revogarSessao(refreshToken))
@@ -253,10 +281,11 @@ class UsuarioSessaoServiceTest {
     @Test
     @DisplayName("Deve bloquear renovacao com refresh token invalido")
     void deveBloquearRenovacaoComRefreshTokenInvalido() {
+        usarPlataforma();
         String refreshToken = "refresh-token-invalido";
         String refreshTokenHash = service.gerarHash(refreshToken);
 
-        when(repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.renovarSessao(refreshToken))
@@ -267,6 +296,7 @@ class UsuarioSessaoServiceTest {
     @Test
     @DisplayName("Deve bloquear renovacao com refresh token expirado")
     void deveBloquearRenovacaoComRefreshTokenExpirado() {
+        usarPlataforma();
         var usuario = criarUsuario(1L, "admin@futuro.com");
         String refreshToken = "refresh-token-expirado";
         String refreshTokenHash = service.gerarHash(refreshToken);
@@ -280,7 +310,7 @@ class UsuarioSessaoServiceTest {
                 "Postman"
         );
 
-        when(repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(sessao));
 
         assertThatThrownBy(() -> service.renovarSessao(refreshToken))
@@ -359,6 +389,8 @@ class UsuarioSessaoServiceTest {
         assertThat(resultado).isFalse();
 
         verify(repository).existsByAccessTokenJtiAndStatus("jti-inativo", StatusEnum.ATIVO);
+        verify(transacaoTenant).getTransaction(argThat(definicao -> definicao.isReadOnly()));
+        verifyNoInteractions(transacaoPlataforma, sessoesPlataforma);
     }
 
     @Test
@@ -371,6 +403,69 @@ class UsuarioSessaoServiceTest {
         assertThat(resultadoBranco).isFalse();
     }
     
+    @Test
+    void validaNaPlataformaSemConsultarTenantMesmoQuandoJtiNaoExiste() {
+        usarPlataforma();
+        when(sessoesPlataforma.existsByAccessTokenJtiAndStatus("jti", StatusEnum.ATIVO))
+                .thenReturn(false);
+
+        assertThat(service.accessTokenEstaAtivo("jti")).isFalse();
+
+        verify(transacaoPlataforma).getTransaction(argThat(definicao -> definicao.isReadOnly()));
+        verify(sessoesPlataforma).existsByAccessTokenJtiAndStatus("jti", StatusEnum.ATIVO);
+        verifyNoInteractions(transacaoTenant, repository);
+    }
+
+    @Test
+    void salvaSessaoDaPlataformaSomenteNaUnidadeCentral() {
+        usarPlataforma();
+        service.criarSessao(criarUsuario(1L, "admin@futuro.com"), "jti", null, null);
+
+        verify(transacaoPlataforma).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
+        verify(sessoesPlataforma).save(any(UsuarioSessaoModel.class));
+        verifyNoInteractions(transacaoTenant, repository);
+    }
+
+    @Test
+    void rejeitaOperacaoSemOrigemInclusiveEmChamadaForaDeRequisicao() {
+        configurarServico(new ContextoOrigemPersistencia(new ContextoTenant()));
+
+        assertThatThrownBy(() -> service.accessTokenEstaAtivo("jti"))
+                .isInstanceOf(ValidacaoException.class);
+        assertThatThrownBy(service::revogarSessoesExpiradas)
+                .isInstanceOf(ValidacaoException.class);
+
+        verifyNoInteractions(transacaoPlataforma, transacaoTenant, sessoesPlataforma, repository);
+    }
+
+    @Test
+    void rejeitaOrigemPlataformaQuePassouATerTenant() {
+        var tenant = new ContextoTenant();
+        var origem = new ContextoOrigemPersistencia(tenant);
+        origem.definirPlataforma();
+        tenant.definir(9L);
+        configurarServico(origem);
+
+        assertThatThrownBy(() -> service.renovarSessao("refresh"))
+                .isInstanceOf(ValidacaoException.class);
+
+        verifyNoInteractions(transacaoPlataforma, transacaoTenant, sessoesPlataforma, repository);
+    }
+
+    private void usarPlataforma() {
+        var origem = new ContextoOrigemPersistencia(new ContextoTenant());
+        origem.definirPlataforma();
+        configurarServico(origem);
+    }
+
+    private void configurarServico(ContextoOrigemPersistencia origem) {
+        service = new UsuarioSessaoService(
+                repository, tokenSecurity, sessoesPlataforma, origem,
+                transacaoPlataforma, transacaoTenant
+        );
+        ReflectionTestUtils.setField(service, "refreshTokenExpirationDays", 7L);
+    }
+
     private UsuarioSessaoModel criarSessao(UsuarioModel usuario, String refreshTokenHash, String accessTokenJti) {
         return new UsuarioSessaoModel(
                 usuario,

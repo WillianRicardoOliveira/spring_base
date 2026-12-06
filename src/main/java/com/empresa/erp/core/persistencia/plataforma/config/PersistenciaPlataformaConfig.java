@@ -18,6 +18,7 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
+import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.model.UsuarioLoginTentativaModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.model.UsuarioSessaoModel;
 import com.empresa.erp.domain.base.model.AuditoriaModel;
@@ -115,6 +116,7 @@ public class PersistenciaPlataformaConfig {
                                 ServidorBancoModel.class.getName(),
                                 LocalizacaoBancoTenantModel.class.getName(),
                                 UsuarioModel.class.getName(),
+                                UsuarioIdentidadeExternaModel.class.getName(),
                                 UsuarioSessaoModel.class.getName(),
                                 UsuarioLoginTentativaModel.class.getName(),
                                 PermissaoModel.class.getName(),

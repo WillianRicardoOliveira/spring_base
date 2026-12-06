@@ -2,7 +2,12 @@ package com.empresa.erp.domain.acesso.usuarioLoginTentativa.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,10 +18,19 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
+import com.empresa.erp.domain.plataforma.acesso.usuarioLoginTentativa.repository.UsuarioLoginTentativaPlataformaRepository;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.model.UsuarioLoginTentativaModel;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.repository.UsuarioLoginTentativaRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
@@ -24,15 +38,27 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 class UsuarioLoginTentativaServiceTest {
 
     private UsuarioLoginTentativaRepository repository;
+    private final UsuarioLoginTentativaPlataformaRepository repositoryPlataforma =
+            mock(UsuarioLoginTentativaPlataformaRepository.class);
+    private final PlatformTransactionManager transacaoTenant = mock(PlatformTransactionManager.class);
+    private final PlatformTransactionManager transacaoPlataforma = mock(PlatformTransactionManager.class);
+    private final EntityManager entityManagerTenant = mock(EntityManager.class);
+    private final EntityManager entityManagerPlataforma = mock(EntityManager.class);
     private UsuarioLoginTentativaService service;
 
     @BeforeEach
     void setUp() {
-        repository = org.mockito.Mockito.mock(UsuarioLoginTentativaRepository.class);
-        service = new UsuarioLoginTentativaService(repository);
+        repository = mock(UsuarioLoginTentativaRepository.class);
+        when(transacaoPlataforma.getTransaction(any(TransactionDefinition.class)))
+                .thenAnswer(chamada -> new SimpleTransactionStatus());
+        when(transacaoTenant.getTransaction(any(TransactionDefinition.class)))
+                .thenAnswer(chamada -> new SimpleTransactionStatus());
 
-        ReflectionTestUtils.setField(service, "maxFailedAttempts", 5);
-        ReflectionTestUtils.setField(service, "lockMinutes", 15);
+        var tenant = new ContextoTenant();
+        tenant.definir(9L);
+        var origem = new ContextoOrigemPersistencia(tenant);
+        origem.definirTenant();
+        configurarServico(origem);
     }
 
     @Test
@@ -119,16 +145,14 @@ class UsuarioLoginTentativaServiceTest {
     @Test
     @DisplayName("Deve registrar primeira falha criando tentativa")
     void deveRegistrarPrimeiraFalhaCriandoTentativa() {
-        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
-                .thenReturn(Optional.empty());
+        var tentativa = new UsuarioLoginTentativaModel("usuario@teste.com");
+        var insercao = prepararInsercao(entityManagerTenant);
+        configurarContador(entityManagerTenant, tentativa);
 
         service.registrarFalha("Usuario@Teste.com");
 
-        ArgumentCaptor<UsuarioLoginTentativaModel> captor = ArgumentCaptor.forClass(UsuarioLoginTentativaModel.class);
-        verify(repository).save(captor.capture());
-
-        var tentativa = captor.getValue();
-
+        verify(insercao).setParameter("email", "usuario@teste.com");
+        verify(insercao).executeUpdate();
         assertThat(tentativa.getEmail()).isEqualTo("usuario@teste.com");
         assertThat(tentativa.getQuantidadeFalhas()).isEqualTo(1);
         assertThat(tentativa.getUltimaFalhaEm()).isNotNull();
@@ -142,16 +166,14 @@ class UsuarioLoginTentativaServiceTest {
         var tentativa = new UsuarioLoginTentativaModel("usuario@teste.com");
         tentativa.registrarFalha(5, 15);
 
-        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
-                .thenReturn(Optional.of(tentativa));
+        configurarContador(entityManagerTenant, tentativa);
 
+        prepararInsercao(entityManagerTenant);
         service.registrarFalha("usuario@teste.com");
 
         assertThat(tentativa.getQuantidadeFalhas()).isEqualTo(2);
         assertThat(tentativa.getUltimaFalhaEm()).isNotNull();
         assertThat(tentativa.getBloqueadoAte()).isNull();
-
-        verify(repository).save(tentativa);
     }
 
     @Test
@@ -164,15 +186,13 @@ class UsuarioLoginTentativaServiceTest {
         tentativa.registrarFalha(5, 15);
         tentativa.registrarFalha(5, 15);
 
-        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
-                .thenReturn(Optional.of(tentativa));
+        configurarContador(entityManagerTenant, tentativa);
 
+        prepararInsercao(entityManagerTenant);
         service.registrarFalha("usuario@teste.com");
 
         assertThat(tentativa.getQuantidadeFalhas()).isEqualTo(5);
         assertThat(tentativa.getBloqueadoAte()).isAfter(LocalDateTime.now());
-
-        verify(repository).save(tentativa);
     }
 
     @Test
@@ -191,28 +211,23 @@ class UsuarioLoginTentativaServiceTest {
         tentativa.registrarFalha(5, 15);
         tentativa.registrarFalha(5, 15);
 
-        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
-                .thenReturn(Optional.of(tentativa));
+        configurarContador(entityManagerTenant, tentativa);
 
         service.registrarSucesso("usuario@teste.com");
 
         assertThat(tentativa.getQuantidadeFalhas()).isZero();
         assertThat(tentativa.getUltimaFalhaEm()).isNull();
         assertThat(tentativa.getBloqueadoAte()).isNull();
-
-        verify(repository).save(tentativa);
     }
 
     @Test
     @DisplayName("Deve ignorar sucesso quando tentativa nao existir")
     void deveIgnorarSucessoQuandoTentativaNaoExistir() {
-        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
-                .thenReturn(Optional.empty());
+        configurarContador(entityManagerTenant, null);
 
         service.registrarSucesso("usuario@teste.com");
 
-        verify(repository).findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO);
-        verify(repository, never()).save(org.mockito.ArgumentMatchers.any());
+        verifyNoInteractions(repository, repositoryPlataforma, entityManagerPlataforma);
     }
 
     @Test
@@ -222,5 +237,99 @@ class UsuarioLoginTentativaServiceTest {
         service.registrarSucesso(" ");
 
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void mantemContadoresIndependentesParaOMesmoEmail() {
+        var central = new UsuarioLoginTentativaModel("usuario@teste.com");
+        var empresarial = new UsuarioLoginTentativaModel("usuario@teste.com");
+
+        configurarContador(entityManagerTenant, empresarial);
+        prepararInsercao(entityManagerTenant);
+        service.registrarFalha("Usuario@Teste.com");
+        assertThat(central.getQuantidadeFalhas()).isZero();
+        assertThat(empresarial.getQuantidadeFalhas()).isEqualTo(1);
+        verify(transacaoTenant).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
+        verifyNoInteractions(transacaoPlataforma, repositoryPlataforma, entityManagerPlataforma);
+
+        var origem = new ContextoOrigemPersistencia(new ContextoTenant());
+        origem.definirPlataforma();
+        configurarServico(origem);
+        configurarContador(entityManagerPlataforma, central);
+        prepararInsercao(entityManagerPlataforma);
+        service.registrarFalha("usuario@teste.com");
+        when(repositoryPlataforma.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
+                .thenReturn(Optional.of(central));
+        service.validarLoginPermitido("usuario@teste.com");
+
+        assertThat(central.getQuantidadeFalhas()).isEqualTo(1);
+        assertThat(empresarial.getQuantidadeFalhas()).isEqualTo(1);
+        verify(transacaoPlataforma).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
+        verify(transacaoPlataforma).getTransaction(argThat(definicao -> definicao.isReadOnly()));
+        verify(repositoryPlataforma).findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO);
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void rejeitaContextoAusenteOuInconsistenteAntesDaPersistencia() {
+        var tenant = new ContextoTenant();
+        var origem = new ContextoOrigemPersistencia(tenant);
+        configurarServico(origem);
+
+        assertThatThrownBy(() -> service.validarLoginPermitido("usuario@teste.com"))
+                .isInstanceOf(ValidacaoException.class);
+
+        origem.definirPlataforma();
+        tenant.definir(9L);
+        assertThatThrownBy(() -> service.registrarFalha("usuario@teste.com"))
+                .isInstanceOf(ValidacaoException.class);
+        assertThatThrownBy(() -> service.registrarSucesso("usuario@teste.com"))
+                .isInstanceOf(ValidacaoException.class);
+
+        verifyNoInteractions(repository, repositoryPlataforma, entityManagerTenant, entityManagerPlataforma,
+                transacaoTenant, transacaoPlataforma);
+    }
+
+    @Test
+    void reavaliaBloqueioAntesDeLimparContador() {
+        var tentativa = new UsuarioLoginTentativaModel("usuario@teste.com");
+        when(repository.findByEmailIgnoreCaseAndStatus("usuario@teste.com", StatusEnum.ATIVO))
+                .thenReturn(Optional.of(tentativa));
+        service.validarLoginPermitido("usuario@teste.com");
+
+        for (int falha = 0; falha < 5; falha++) {
+            tentativa.registrarFalha(5, 15);
+        }
+        configurarContador(entityManagerTenant, tentativa);
+
+        assertThatThrownBy(() -> service.registrarSucesso("usuario@teste.com"))
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage("Login temporariamente bloqueado. Tente novamente mais tarde.");
+        assertThat(tentativa.getQuantidadeFalhas()).isEqualTo(5);
+        assertThat(tentativa.estaBloqueado()).isTrue();
+    }
+
+    private void configurarServico(ContextoOrigemPersistencia origem) {
+        service = new UsuarioLoginTentativaService(
+                repository, repositoryPlataforma, origem, transacaoPlataforma, transacaoTenant
+        );
+        ReflectionTestUtils.setField(service, "entityManagerPlataforma", entityManagerPlataforma);
+        ReflectionTestUtils.setField(service, "entityManagerTenant", entityManagerTenant);
+        ReflectionTestUtils.setField(service, "maxFailedAttempts", 5);
+        ReflectionTestUtils.setField(service, "lockMinutes", 15);
+    }
+
+    private static Query prepararInsercao(EntityManager entityManager) {
+        var query = mock(Query.class, RETURNS_SELF);
+        when(entityManager.createNativeQuery(contains("ON DUPLICATE KEY UPDATE"))).thenReturn(query);
+        return query;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void configurarContador(EntityManager entityManager, UsuarioLoginTentativaModel tentativa) {
+        TypedQuery<UsuarioLoginTentativaModel> query = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManager.createQuery(contains("tentativa.email = :email"),
+                eq(UsuarioLoginTentativaModel.class))).thenReturn(query);
+        when(query.getSingleResultOrNull()).thenReturn(tentativa);
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -14,8 +15,16 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.filter.CorsFilter;
 
+import com.empresa.erp.core.tenant.config.ResolucaoTenantProperties;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.filter.ResolucaoTenantFilter;
+import com.empresa.erp.core.tenant.service.ResolucaoTenantService;
 import com.empresa.erp.core.organizacao.filter.ContextoOrganizacaoFilter;
 import com.empresa.erp.core.organizacao.service.ContextoOrganizacaoService;
 import com.empresa.erp.core.security.filter.AutoridadesPlataformaFilter;
@@ -29,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
+@EnableConfigurationProperties(ResolucaoTenantProperties.class)
 @EnableWebSecurity
 @EnableMethodSecurity(
         prePostEnabled = true,
@@ -57,6 +67,9 @@ public class ConfigSecurity {
                     autoridadesOrganizacaoService,
             AutoridadesPlataformaService
                     autoridadesPlataformaService,
+            ContextoOrigemPersistencia contextoOrigem,
+            ResolucaoTenantService resolucaoTenantService,
+            ResolucaoTenantProperties resolucaoTenantProperties,
             ObjectMapper objectMapper
     ) throws Exception {
         var autoridadesPlataformaFilter =
@@ -71,6 +84,30 @@ public class ConfigSecurity {
                         acessoNegadoHandler,
                         objectMapper
                 );
+
+        RequestMatcher rotasPlataforma = new OrRequestMatcher(
+                PathPatternRequestMatcher.pathPattern("/plataforma"),
+                PathPatternRequestMatcher.pathPattern("/plataforma/**")
+        );
+        RequestMatcher rotasPermitidasNaPlataforma =
+                new OrRequestMatcher(
+                        rotasPlataforma,
+                        PathPatternRequestMatcher.pathPattern("/login"),
+                        PathPatternRequestMatcher.pathPattern("/login/**"),
+                        PathPatternRequestMatcher.pathPattern("/v3/api-docs"),
+                        PathPatternRequestMatcher.pathPattern("/v3/api-docs/**"),
+                        PathPatternRequestMatcher.pathPattern("/swagger-ui.html"),
+                        PathPatternRequestMatcher.pathPattern("/swagger-ui/**")
+                );
+        var resolucaoTenantFilter = new ResolucaoTenantFilter(
+                contextoOrigem,
+                resolucaoTenantService,
+                resolucaoTenantProperties.baseDomain(),
+                resolucaoTenantProperties.platformHosts(),
+                rotasPlataforma,
+                rotasPermitidasNaPlataforma,
+                objectMapper
+        );
 
         return http
                 .csrf(csrf -> csrf.disable())
@@ -90,6 +127,11 @@ public class ConfigSecurity {
                 .authorizeHttpRequests(req -> {
                     req.requestMatchers(
                             HttpMethod.POST,
+                            "/login/sso"
+                    ).denyAll();
+
+                    req.requestMatchers(
+                            HttpMethod.POST,
                             "/login"
                     ).permitAll();
 
@@ -101,11 +143,6 @@ public class ConfigSecurity {
                     req.requestMatchers(
                             HttpMethod.POST,
                             "/login/logout"
-                    ).permitAll();
-
-                    req.requestMatchers(
-                            HttpMethod.POST,
-                            "/login/sso"
                     ).permitAll();
 
                     req.requestMatchers(
@@ -130,6 +167,10 @@ public class ConfigSecurity {
 
                     req.anyRequest().authenticated();
                 })
+                .addFilterBefore(
+                        resolucaoTenantFilter,
+                        CorsFilter.class
+                )
                 .addFilterBefore(
                         filter,
                         UsernamePasswordAuthenticationFilter.class

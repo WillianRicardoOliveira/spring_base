@@ -6,9 +6,14 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 
+import java.util.Optional;
+import java.util.function.Function;
+
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.empresa.erp.core.exception.RefreshTokenException;
@@ -20,11 +25,16 @@ import com.empresa.erp.domain.acesso.usuarioSessao.repository.UsuarioSessaoRepos
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.domain.plataforma.acesso.usuarioSessao.repository.UsuarioSessaoPlataformaRepository;
+
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 
 @Service
-@RequiredArgsConstructor
 public class UsuarioSessaoService {
 
     private static final int TAMANHO_REFRESH_TOKEN_BYTES = 64;
@@ -34,6 +44,63 @@ public class UsuarioSessaoService {
 
     private final UsuarioSessaoRepository repository;
     private final TokenSecurity tokenSecurity;
+    private final UsuarioSessaoPlataformaRepository sessoesPlataforma;
+    private final ContextoOrigemPersistencia contextoOrigem;
+    private final TransactionTemplate escritaPlataforma;
+    private final TransactionTemplate escritaTenant;
+    private final TransactionTemplate leituraPlataforma;
+    private final TransactionTemplate leituraTenant;
+
+    @PersistenceContext(unitName = "tenant")
+    private EntityManager entityManagerTenant;
+
+    public UsuarioSessaoService(
+            UsuarioSessaoRepository repository,
+            TokenSecurity tokenSecurity,
+            UsuarioSessaoPlataformaRepository sessoesPlataforma,
+            ContextoOrigemPersistencia contextoOrigem,
+            @Qualifier("plataformaTransactionManager") PlatformTransactionManager plataforma,
+            @Qualifier("tenantTransactionManager") PlatformTransactionManager tenant
+    ) {
+        this.repository = repository;
+        this.tokenSecurity = tokenSecurity;
+        this.sessoesPlataforma = sessoesPlataforma;
+        this.contextoOrigem = contextoOrigem;
+        escritaPlataforma = new TransactionTemplate(plataforma);
+        escritaTenant = new TransactionTemplate(tenant);
+        leituraPlataforma = new TransactionTemplate(plataforma);
+        leituraTenant = new TransactionTemplate(tenant);
+        leituraPlataforma.setReadOnly(true);
+        leituraTenant.setReadOnly(true);
+    }
+
+    private <T> T emTransacao(boolean leitura, Function<Origem, T> operacao) {
+        Origem origem = contextoOrigem.getOrigem();
+        TransactionTemplate transacao = switch (origem) {
+            case PLATAFORMA -> leitura ? leituraPlataforma : escritaPlataforma;
+            case TENANT -> leitura ? leituraTenant : escritaTenant;
+        };
+        return transacao.execute(status -> operacao.apply(origem));
+    }
+
+    private Optional<UsuarioSessaoModel> buscarSessaoParaAtualizacao(
+            Origem origem,
+            String refreshTokenHash
+    ) {
+        return switch (origem) {
+            case PLATAFORMA -> sessoesPlataforma.findByRefreshTokenHashAndStatus(
+                    refreshTokenHash, StatusEnum.ATIVO
+            );
+            case TENANT -> Optional.ofNullable(entityManagerTenant.createQuery("""
+                    select sessao from UsuarioSessaoModel sessao
+                    where sessao.refreshTokenHash = :hash and sessao.status = :status
+                    """, UsuarioSessaoModel.class)
+                    .setParameter("hash", refreshTokenHash)
+                    .setParameter("status", StatusEnum.ATIVO)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getSingleResultOrNull());
+        };
+    }
 
     @Value("${api.security.refresh-token.expiration-days}")
     private Long refreshTokenExpirationDays;
@@ -47,7 +114,6 @@ public class UsuarioSessaoService {
         }
     }
 
-    @Transactional
     public String criarSessao(
             UsuarioModel usuario,
             String accessTokenJti,
@@ -66,41 +132,40 @@ public class UsuarioSessaoService {
                 userAgent
         );
 
-        repository.save(sessao);
-
-        return refreshToken;
+        return emTransacao(false, origem -> {
+            switch (origem) {
+                case PLATAFORMA -> sessoesPlataforma.save(sessao);
+                case TENANT -> repository.save(sessao);
+            }
+            return refreshToken;
+        });
     }
 
-    @Transactional
     public TokenJwtSecurity renovarSessao(String refreshToken) {
         if (!StringUtils.hasText(refreshToken)) {
             throw new ValidacaoException("Refresh token obrigatorio.");
         }
 
-        String refreshTokenHash = gerarHash(refreshToken);
+        return emTransacao(false, origem -> {
+            String refreshTokenHash = gerarHash(refreshToken);
+            UsuarioSessaoModel sessao = buscarSessaoParaAtualizacao(origem, refreshTokenHash)
+                    .orElseThrow(() -> new RefreshTokenException("Refresh token invalido."));
+            if (!sessao.estaAtiva()) {
+                throw new RefreshTokenException("Refresh token expirado ou revogado.");
+            }
+            var tokenGerado = tokenSecurity.gerarTokenComJti(sessao.getUsuario());
+            String novoRefreshToken = gerarRefreshToken();
+            String novoRefreshTokenHash = gerarHash(novoRefreshToken);
+            sessao.atualizarRefreshToken(
+                    novoRefreshTokenHash,
+                    tokenGerado.jti(),
+                    LocalDateTime.now().plusDays(refreshTokenExpirationDays)
+            );
+            return new TokenJwtSecurity(tokenGerado.token(), novoRefreshToken);
+        });
 
-        UsuarioSessaoModel sessao = repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO)
-                .orElseThrow(() -> new RefreshTokenException("Refresh token invalido."));
-
-        if (!sessao.estaAtiva()) {
-            throw new RefreshTokenException("Refresh token expirado ou revogado.");
-        }
-
-        var tokenGerado = tokenSecurity.gerarTokenComJti(sessao.getUsuario());
-
-        String novoRefreshToken = gerarRefreshToken();
-        String novoRefreshTokenHash = gerarHash(novoRefreshToken);
-
-        sessao.atualizarRefreshToken(
-                novoRefreshTokenHash,
-                tokenGerado.jti(),
-                LocalDateTime.now().plusDays(refreshTokenExpirationDays)
-        );
-
-        return new TokenJwtSecurity(tokenGerado.token(), novoRefreshToken);
     }
 
-    @Transactional
     public void revogarSessoesDoUsuario(Long idUsuario, Long idUsuarioResponsavel, String motivo) {
         if (idUsuario == null) {
             throw new ValidacaoException("Usuario obrigatorio.");
@@ -114,39 +179,54 @@ public class UsuarioSessaoService {
             throw new ValidacaoException("Motivo da revogacao obrigatorio.");
         }
 
-        var sessoes = repository.findAllByUsuarioIdAndStatus(idUsuario, StatusEnum.ATIVO);
+        emTransacao(false, origem -> {
+            var sessoes = switch (origem) {
+                case PLATAFORMA -> sessoesPlataforma.findAllByUsuario_IdAndStatus(idUsuario, StatusEnum.ATIVO);
+                case TENANT -> repository.findAllByUsuarioIdAndStatus(idUsuario, StatusEnum.ATIVO);
+            };
+            sessoes.forEach(sessao -> sessao.revogar(idUsuarioResponsavel, motivo));
+            return null;
+        });
 
-        sessoes.forEach(sessao -> sessao.revogar(idUsuarioResponsavel, motivo));
     }
 
-    @Transactional
     public void revogarSessoesExpiradas() {
-        var sessoes = repository.findAllByExpiraEmBeforeAndStatus(LocalDateTime.now(), StatusEnum.ATIVO);
+        emTransacao(false, origem -> {
+            var limite = LocalDateTime.now();
+            var sessoes = switch (origem) {
+                case PLATAFORMA -> sessoesPlataforma.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO);
+                case TENANT -> repository.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO);
+            };
+            sessoes.forEach(sessao -> sessao.revogar(ID_USUARIO_SISTEMA, MOTIVO_REFRESH_TOKEN_EXPIRADO));
+            return null;
+        });
 
-        sessoes.forEach(sessao -> sessao.revogar(ID_USUARIO_SISTEMA, MOTIVO_REFRESH_TOKEN_EXPIRADO));
     }
 
-    @Transactional
     public void revogarSessao(String refreshToken) {
         if (!StringUtils.hasText(refreshToken)) {
             throw new ValidacaoException("Refresh token obrigatorio.");
         }
 
-        String refreshTokenHash = gerarHash(refreshToken);
+        emTransacao(false, origem -> {
+            String refreshTokenHash = gerarHash(refreshToken);
+            UsuarioSessaoModel sessao = buscarSessaoParaAtualizacao(origem, refreshTokenHash)
+                    .orElseThrow(() -> new RefreshTokenException("Refresh token invalido."));
+            sessao.revogar(sessao.getUsuario().getId(), "LOGOUT");
+            return null;
+        });
 
-        UsuarioSessaoModel sessao = repository.findByRefreshTokenHashAndStatus(refreshTokenHash, StatusEnum.ATIVO)
-                .orElseThrow(() -> new RefreshTokenException("Refresh token invalido."));
-
-        sessao.revogar(sessao.getUsuario().getId(), "LOGOUT");
     }
     
-    @Transactional(readOnly = true)
     public boolean accessTokenEstaAtivo(String accessTokenJti) {
         if (!StringUtils.hasText(accessTokenJti)) {
             return false;
         }
 
-        return repository.existsByAccessTokenJtiAndStatus(accessTokenJti, StatusEnum.ATIVO);
+        return emTransacao(true, origem -> switch (origem) {
+            case PLATAFORMA -> sessoesPlataforma.existsByAccessTokenJtiAndStatus(accessTokenJti, StatusEnum.ATIVO);
+            case TENANT -> repository.existsByAccessTokenJtiAndStatus(accessTokenJti, StatusEnum.ATIVO);
+        });
     }
 
     public String gerarHash(String refreshToken) {

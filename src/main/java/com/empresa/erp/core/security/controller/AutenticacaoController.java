@@ -1,9 +1,12 @@
 package com.empresa.erp.core.security.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,62 +65,33 @@ public class AutenticacaoController {
                         dados.email()
                 );
 
+        var authenticationToken = new UsernamePasswordAuthenticationToken(
+                dados.email(),
+                dados.senha()
+        );
+        Authentication authentication;
         try {
-            var authenticationToken =
-                    new UsernamePasswordAuthenticationToken(
-                            dados.email(),
-                            dados.senha()
-                    );
-
-            var authentication =
-                    manager.authenticate(
-                            authenticationToken
-                    );
-
-            usuarioLoginTentativaService
-                    .registrarSucesso(
-                            dados.email()
-                    );
-
-            UsuarioAutenticado
-                    usuarioAutenticado =
-                    (UsuarioAutenticado)
-                            authentication
-                                    .getPrincipal();
-
-            var usuario =
-                    usuarioAutenticado
-                            .getUsuario();
-
-            var tokenGerado =
-                    tokenService
-                            .gerarTokenComJti(
-                                    usuario
-                            );
-
-            var refreshToken =
-                    usuarioSessaoService
-                            .criarSessao(
-                                    usuario,
-                                    tokenGerado.jti(),
-                                    recuperarIp(request),
-                                    userAgent
-                            );
-
-            return ResponseEntity.ok(
-                    new TokenJwtSecurity(
-                            tokenGerado.token(),
-                            refreshToken
-                    )
-            );
-        } catch (RuntimeException exception) {
-            usuarioLoginTentativaService
-                    .registrarFalha(
-                            dados.email()
-                    );
-
-            throw exception;
+            authentication = manager.authenticate(authenticationToken);
+        } catch (BadCredentialsException | UsernameNotFoundException exception) {
+            usuarioLoginTentativaService.registrarFalha(dados.email());
+            throw new BadCredentialsException("Credenciais invalidas");
+        } catch (AccountStatusException exception) {
+            throw new BadCredentialsException("Credenciais invalidas");
         }
+
+        usuarioLoginTentativaService.registrarSucesso(dados.email());
+
+        var usuarioAutenticado = (UsuarioAutenticado) authentication.getPrincipal();
+        var usuario = usuarioAutenticado.getUsuario();
+        var tokenGerado = tokenService.gerarTokenComJti(usuario);
+        var refreshToken = usuarioSessaoService.criarSessao(
+                usuario,
+                tokenGerado.jti(),
+                recuperarIp(request),
+                userAgent
+        );
+
+        return ResponseEntity.ok(new TokenJwtSecurity(tokenGerado.token(), refreshToken));
     }
 
     @PostMapping("/refresh")
