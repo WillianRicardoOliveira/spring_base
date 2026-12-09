@@ -17,7 +17,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -37,7 +36,6 @@ import lombok.NoArgsConstructor;
 @Entity(name = "PerfilPermissaoModel")
 @Getter
 @NoArgsConstructor
-@AllArgsConstructor
 @EqualsAndHashCode(
         of = "id",
         callSuper = false
@@ -74,6 +72,27 @@ public class PerfilPermissaoModel
     @Enumerated(EnumType.ORDINAL)
     @Column(nullable = false)
     private StatusEnum status;
+
+    @jakarta.persistence.Transient
+    private Long revisaoSeguranca;
+
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT,
+            org.hibernate.generator.EventType.UPDATE})
+    public Long getRevisaoSeguranca() {
+        return revisaoSeguranca;
+    }
+
+    protected void setRevisaoSeguranca(Long revisaoSeguranca) {
+        this.revisaoSeguranca = revisaoSeguranca;
+    }
+
+    public PerfilPermissaoModel(Long id, PerfilModel perfil, PermissaoModel permissao, StatusEnum status) {
+        this.id = id;
+        this.perfil = perfil;
+        this.permissao = permissao;
+        this.status = status;
+    }
+
 
     public PerfilPermissaoModel(
             PerfilModel perfil,

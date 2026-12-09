@@ -63,12 +63,25 @@ public class UsuarioIdentidadeExternaModel {
     @Column(name = "motivo_revogacao", length = 100)
     private String motivoRevogacao;
 
+    @jakarta.persistence.Transient
+    private Long revisaoSeguranca;
+
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT,
+            org.hibernate.generator.EventType.UPDATE})
+    public Long getRevisaoSeguranca() {
+        return revisaoSeguranca;
+    }
+
+    protected void setRevisaoSeguranca(Long revisaoSeguranca) {
+        this.revisaoSeguranca = revisaoSeguranca;
+    }
+
     public UsuarioIdentidadeExternaModel(
             Long idUsuario, String issuer, String subject, Long criadoPor, Instant criadoEm
     ) {
         this.idUsuario = validarId(idUsuario);
-        this.issuer = codificar(issuer, 512, false);
-        this.subject = codificar(subject, 255, true);
+        this.issuer = codificarIssuer(issuer);
+        this.subject = codificarSubject(subject);
         this.criadoPor = validarId(criadoPor);
         this.criadoEm = emUtc(criadoEm);
     }
@@ -118,6 +131,20 @@ public class UsuarioIdentidadeExternaModel {
             throw new ValidacaoException("Data de auditoria invalida.");
         }
         return data;
+    }
+
+    /**
+     * Codifica o emissor em UTF-8 estrito, sem alterar o identificador.
+     */
+    public static byte[] codificarIssuer(String issuer) {
+        return codificar(issuer, 512, false);
+    }
+
+    /**
+     * Codifica o identificador do titular em ASCII estrito, sem alterá-lo.
+     */
+    public static byte[] codificarSubject(String subject) {
+        return codificar(subject, 255, true);
     }
 
     private static byte[] codificar(String valor, int limite, boolean ascii) {

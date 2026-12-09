@@ -305,4 +305,23 @@ class PoliticaDestinoTenantTest {
             throw new AssertionError("Bytes de endereco invalidos no teste.", excecao);
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void rejeitaContaOuInstanciaDivergenteNaSonda() throws Exception {
+        var conexao = org.mockito.Mockito.mock(java.sql.Connection.class);
+        var comando = org.mockito.Mockito.mock(java.sql.Statement.class);
+        var dados = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        var servidor = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(conexao.createStatement()).thenReturn(comando);
+        org.mockito.Mockito.when(comando.executeQuery("SELECT DATABASE(), @@server_uuid, CURRENT_USER(), CURRENT_ROLE()"))
+                .thenReturn(dados);
+        org.mockito.Mockito.when(dados.next()).thenReturn(true, false);
+        org.mockito.Mockito.when(dados.getString(1)).thenReturn("erp_tenant");
+        org.mockito.Mockito.when(dados.getString(2)).thenReturn(servidor.toString());
+        org.mockito.Mockito.when(dados.getString(3)).thenReturn("outra_conta@localhost");
+        org.mockito.Mockito.when(dados.getString(4)).thenReturn("NONE");
+        org.junit.jupiter.api.Assertions.assertFalse(SondaObservacaoProvisionamentoMySql.confirmarContaInstancia(
+                conexao, servidor, "observador@localhost", "erp_tenant",
+                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)));
+    }
 }

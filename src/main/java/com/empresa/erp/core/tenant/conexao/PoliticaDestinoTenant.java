@@ -45,6 +45,16 @@ public final class PoliticaDestinoTenant {
     private final boolean loopbackAutorizado;
     private final Map<Long, DestinoPermitido> destinosPorServidor;
 
+    private PoliticaDestinoTenant() {
+        ambiente = Ambiente.DESENVOLVIMENTO;
+        loopbackAutorizado = false;
+        destinosPorServidor = Map.of();
+    }
+
+    static PoliticaDestinoTenant negarDestinosDesenvolvimento() {
+        return new PoliticaDestinoTenant();
+    }
+
     /**
      * Cria uma política a partir da configuração confiável de inicialização.
      *

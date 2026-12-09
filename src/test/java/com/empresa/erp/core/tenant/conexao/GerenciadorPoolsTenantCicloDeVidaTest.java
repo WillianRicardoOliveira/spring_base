@@ -97,6 +97,10 @@ class GerenciadorPoolsTenantCicloDeVidaTest {
         disponibilizarCredencial(REFERENCIA_A, VERSAO_INICIAL);
         disponibilizarCredencial(REFERENCIA_B, VERSAO_INICIAL);
 
+        gerenciador = criarGerenciador();
+    }
+
+    private GerenciadorPoolsTenant criarGerenciador() {
         ConfiguradorPoolTenant.Parametros parametros =
                 mock(ConfiguradorPoolTenant.Parametros.class);
         when(parametros.tamanhoMaximoPool()).thenReturn(1);
@@ -107,7 +111,7 @@ class GerenciadorPoolsTenantCicloDeVidaTest {
                         Duration.ofMillis(10), Duration.ofMinutes(1),
                         PRAZO_DRENAGEM, PRAZO_DRENAGEM, parametros
                 );
-        gerenciador = new GerenciadorPoolsTenant(
+        return new GerenciadorPoolsTenant(
                 propriedades, contexto, catalogo, politicaProperties,
                 credenciais, validadorSchema
         );
@@ -330,8 +334,72 @@ class GerenciadorPoolsTenantCicloDeVidaTest {
         verify(recuperada.pool, times(1)).close();
     }
 
+    @Test
+    void eventoObsoletoPreservaGeracaoAtualEEventoDuplicadoDrenaUmaVez() throws Exception {
+        PoolSimulado ativo = novoPool();
+        when(catalogo.revisaoDaSuspensao(TENANT_A)).thenReturn(12L);
+        try (Connection conexao = publicarInicial(TENANT_A, ativo)) {
+            gerenciador.suspenderTenantLocal(TENANT_A, 11L);
+            try (Connection segunda = semNovaAlocacao(TENANT_A, gerenciador::obterConexao)) {
+                assertThat(segunda).isNotNull();
+            }
+            gerenciador.suspenderTenantLocal(TENANT_A, 12L);
+            gerenciador.suspenderTenantLocal(TENANT_A, 12L);
+            verify(ativo.pool, never()).close();
+        }
+        aguardar(ativo.fechamentoHikariIniciado);
+        assertThat(gerenciador.encerrar()).isTrue();
+        verify(ativo.pool, times(1)).close();
+        assertThat(ativo.recursos.encerramentoConfirmado()).isTrue();
+    }
+
+
+    @Test
+    void outraInstanciaDrenaAoConsultarCatalogoSemReceberEvento() throws Exception {
+        PoolSimulado local = novoPool();
+        PoolSimulado remoto = novoPool();
+        GerenciadorPoolsTenant outraInstancia = criarGerenciador();
+        try {
+            try (Connection emprestimoLocal = publicarInicial(TENANT_A, local);
+                    Connection emprestimoRemoto = comFabricaSimulada(TENANT_A, remoto, outraInstancia::obterConexao)) {
+                when(catalogo.revisaoDaSuspensao(TENANT_A)).thenReturn(12L);
+                when(catalogo.tenantSuspenso(TENANT_A)).thenReturn(true);
+                when(catalogo.findConnectionMetadataByTenantId(TENANT_A)).thenReturn(Optional.empty());
+                gerenciador.suspenderTenantLocal(TENANT_A, 12L);
+
+                verify(local.pool, never()).close();
+                verify(remoto.pool, never()).close();
+            }
+            aguardar(local.fechamentoHikariIniciado);
+            aguardar(remoto.fechamentoHikariIniciado);
+            assertThrows(ValidacaoException.class,
+                    () -> semNovaAlocacao(TENANT_A, outraInstancia::obterConexao));
+            assertThat(gerenciador.encerrar()).isTrue();
+            assertThat(outraInstancia.encerrar()).isTrue();
+            assertThat(local.recursos.encerramentoConfirmado()).isTrue();
+            assertThat(remoto.recursos.encerramentoConfirmado()).isTrue();
+        } finally {
+            assertThat(outraInstancia.encerrar()).isTrue();
+        }
+    }
+
+
     private PoolSimulado novoPool() {
         return new PoolSimulado(new RecursosFisicosPool(1));
+    }
+
+    @Test
+    void negarARevisaoAtualNaoReabrePoolDaVersaoAnterior() throws Exception {
+        var anterior = novoPool();
+        try (var conexao = publicarInicial(TENANT_A, anterior)) {
+            assertThat(conexao).isNotNull();
+        }
+        var atual = novoPool();
+        rotacionar(atual);
+        when(credenciais.confirmarAutorizacao(REFERENCIA_A, VERSAO_NOVA)).thenReturn(false);
+
+        assertThrows(ValidacaoException.class, () -> semNovaAlocacao(TENANT_A, gerenciador::obterConexao));
+        verify(anterior.pool, times(1)).getConnection();
     }
 
     private Connection publicarInicial(long tenantId, PoolSimulado plano) throws Exception {

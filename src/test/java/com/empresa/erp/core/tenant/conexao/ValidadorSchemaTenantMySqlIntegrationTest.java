@@ -55,7 +55,7 @@ class ValidadorSchemaTenantMySqlIntegrationTest {
     private static final String IP = "127.0.0.1";
     private static final int PORTA = 63265;
     private static final String UUID = "a532de74-ef42-11f1-8346-f854f684813e";
-    private static final String VERSAO = "1";
+    private static final String VERSAO = "16";
     private static final String LOCALIZACAO = "classpath:db/migration-tenant";
     private static final List<String> TLS = List.of("TLSv1.2", "TLSv1.3");
     private static final long MARCADOR_ID = 900001L;
@@ -118,7 +118,7 @@ class ValidadorSchemaTenantMySqlIntegrationTest {
             verificarAcessoCruzadoNegado(conexaoB, A);
         }
 
-        // O pool A acabou de passar com A e V1. Só o banco esperado muda.
+        // O pool A acabou de passar com A e a trilha atual. Só o banco esperado muda.
         assertThrows(ValidacaoException.class,
                 () -> validador.validar(a.dataSource(), B.banco(), VERSAO));
         assertThat(validacoesEstruturais.get()).isEqualTo(2);
@@ -144,7 +144,7 @@ class ValidadorSchemaTenantMySqlIntegrationTest {
         assertThat(migrations.current()).isNull();
         assertThat(Arrays.stream(migrations.pending()).anyMatch(migracao ->
                 migracao.getState() == MigrationState.PENDING
-                        && mesmaVersao(migracao.getVersion())))
+                        && MigrationVersion.fromVersion("1").equals(migracao.getVersion())))
                 .as("A baseline empresarial deve estar pendente em B")
                 .isTrue();
         assertThrows(ValidacaoException.class,

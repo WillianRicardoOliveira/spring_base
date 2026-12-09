@@ -173,6 +173,12 @@ public class TratarErros {
         );
     }
 
+    @ExceptionHandler(org.springframework.security.authentication.AuthenticationServiceException.class)
+    public ResponseEntity<ErroResponse> tratarAutenticacaoIndisponivel() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErroResponse(503, "AUTENTICACAO_INDISPONIVEL", "Autenticacao temporariamente indisponivel"));
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErroResponse>
             tratarErroAuthentication() {
@@ -258,7 +264,9 @@ public class TratarErros {
         ) {
             this(
                     erro.getField(),
-                    erro.getDefaultMessage()
+                    erro.getField().toLowerCase(java.util.Locale.ROOT)
+                            .matches(".*(senha|password|token|segredo|secret|credencial|email|e_mail|cpf).*")
+                            ? "Valor invalido" : erro.getDefaultMessage()
             );
         }
     }

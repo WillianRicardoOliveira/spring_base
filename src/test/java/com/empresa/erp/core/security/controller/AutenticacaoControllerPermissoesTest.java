@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -18,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.model.UsuarioAutenticado;
-import com.empresa.erp.core.security.service.SsoSecurity;
+import com.empresa.erp.core.security.service.AutenticacaoExternaService;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.service.UsuarioLoginTentativaService;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -30,7 +31,7 @@ class AutenticacaoControllerPermissoesTest {
 
     private TokenSecurity tokenService;
 
-    private SsoSecurity ssoSecurity;
+    private ObjectProvider<AutenticacaoExternaService> autenticacaoExternaProvider;
 
     private UsuarioSessaoService
             usuarioSessaoService;
@@ -41,6 +42,7 @@ class AutenticacaoControllerPermissoesTest {
     private AutenticacaoController controller;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         manager =
                 mock(
@@ -52,9 +54,9 @@ class AutenticacaoControllerPermissoesTest {
                         TokenSecurity.class
                 );
 
-        ssoSecurity =
+        autenticacaoExternaProvider =
                 mock(
-                        SsoSecurity.class
+                        ObjectProvider.class
                 );
 
         usuarioSessaoService =
@@ -71,7 +73,7 @@ class AutenticacaoControllerPermissoesTest {
                 new AutenticacaoController(
                         manager,
                         tokenService,
-                        ssoSecurity,
+                        autenticacaoExternaProvider,
                         usuarioSessaoService,
                         usuarioLoginTentativaService
                 );
@@ -133,7 +135,7 @@ class AutenticacaoControllerPermissoesTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );

@@ -133,7 +133,7 @@ public class PerfilService {
                 normalizarNome(dados.nome());
 
         PerfilModel perfil =
-                buscarPerfilAtivo(dados.id());
+                buscarPerfilAtivoParaAtualizacao(dados.id());
 
         validarPerfilCritico(perfil);
 
@@ -167,8 +167,18 @@ public class PerfilService {
     public void excluir(
             Long id
     ) {
+        efetivarExclusao(id);
+    }
+
+    @Transactional(transactionManager = "tenantTransactionManager",
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void excluirEmpresarial(Long id) {
+        efetivarExclusao(id);
+    }
+
+    private void efetivarExclusao(Long id) {
         PerfilModel perfil =
-                buscarPerfilAtivo(id);
+                buscarPerfilAtivoParaAtualizacao(id);
 
         validarPerfilCritico(perfil);
         validarAusenciaDeUsuarios(perfil);
@@ -231,6 +241,12 @@ public class PerfilService {
                                 "Perfil nao encontrado ou removido."
                         )
                 );
+    }
+
+    private PerfilModel buscarPerfilAtivoParaAtualizacao(Long id) {
+        return repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
+                id, contextoOrganizacao.getIdOrganizacao(), StatusEnum.ATIVO)
+                .orElseThrow(() -> new ValidacaoException("Perfil nao encontrado ou removido."));
     }
 
     private void validarPerfilCritico(

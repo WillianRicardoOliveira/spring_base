@@ -355,7 +355,7 @@ final class GerenciadorPoolsTenantMySqlFixture {
     }
 
     private static MetadadosConexaoTenant metadados(long id, String banco, String referencia) {
-        return new MetadadosConexaoTenant(id, id, 1L, HOST, PORTA, banco, referencia, "1");
+        return new MetadadosConexaoTenant(id, id, 1L, HOST, PORTA, banco, referencia, "16");
     }
 
     static CredencialBancoTenant credencial(String usuario, String variavel, String versao) {

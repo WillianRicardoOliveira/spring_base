@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
  * Não concede permissões nem valida o vínculo do usuário.
  */
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class TratadorAbrangenciaOrganizacao
         implements TratadorAbrangencia {

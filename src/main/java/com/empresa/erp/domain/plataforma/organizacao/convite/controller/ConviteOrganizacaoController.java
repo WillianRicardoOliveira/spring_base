@@ -38,6 +38,9 @@ public class ConviteOrganizacaoController {
 
     private final ConviteOrganizacaoService service;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.empresa.erp.core.tenant.conexao.ResgateConviteProvisionamentoPort onboarding;
+
     @PostMapping
     @PreAuthorize(
             "hasAuthority('PLATAFORMA_ORGANIZACAO_CRIAR')"
@@ -134,7 +137,26 @@ public class ConviteOrganizacaoController {
         );
     }
 
-    @PostMapping("/consulta")
+    @PostMapping(value = "/consulta", params = "fluxo=onboarding")
+    public ResponseEntity<Void> consultarOnboarding(@RequestBody DadosOnboarding dados) {
+        boolean valido = onboarding != null && dados != null && dados.operacao() != null
+                && onboarding.consultar(dados.operacao(), dados.subdominio(), dados.token());
+        return respostaOnboarding(valido);
+    }
+
+    private static ResponseEntity<Void> respostaOnboarding(boolean valido) {
+        return ResponseEntity.status(valido ? 204 : 404)
+                .header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").build();
+    }
+
+    public record DadosOnboarding(Long operacao, String subdominio, String token) {
+        @Override
+        public String toString() {
+            return "DadosOnboarding[conteudo=REDACTED]";
+        }
+    }
+
+    @PostMapping(value = "/consulta", params = "!fluxo")
     public ResponseEntity<ConsultaConviteOrganizacaoRecord>
             consultar(
                     @RequestBody
@@ -163,7 +185,21 @@ public class ConviteOrganizacaoController {
         );
     }
 
-    @PostMapping("/aceite/novo-usuario")
+    @PostMapping(value = "/aceite/novo-usuario", params = "fluxo=onboarding")
+    public ResponseEntity<Void> aceitarOnboarding(@RequestBody DadosAceiteOnboarding dados) {
+        boolean aceito = onboarding != null && dados != null && dados.operacao() != null
+                && onboarding.aceitar(dados.operacao(), dados.subdominio(), dados.token(), dados.senha());
+        return respostaOnboarding(aceito);
+    }
+
+    public record DadosAceiteOnboarding(Long operacao, String subdominio, String token, String senha) {
+        @Override
+        public String toString() {
+            return "DadosAceiteOnboarding[conteudo=REDACTED]";
+        }
+    }
+
+    @PostMapping(value = "/aceite/novo-usuario", params = "!fluxo")
     public ResponseEntity<ResultadoAceiteConviteOrganizacaoRecord>
             aceitarNovoUsuario(
                     @RequestBody

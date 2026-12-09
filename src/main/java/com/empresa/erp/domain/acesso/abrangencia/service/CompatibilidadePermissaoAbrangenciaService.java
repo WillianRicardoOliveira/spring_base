@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
  * Não substitui a autorização para administrar o perfil.
  */
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class CompatibilidadePermissaoAbrangenciaService {
 

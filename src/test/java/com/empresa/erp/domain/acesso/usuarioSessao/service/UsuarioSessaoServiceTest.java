@@ -4,11 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +23,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,6 +35,7 @@ import com.empresa.erp.core.exception.RefreshTokenException;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.record.TokenGeradoSecurity;
+import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.model.UsuarioSessaoModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.repository.UsuarioSessaoRepository;
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
@@ -35,7 +45,24 @@ import com.empresa.erp.domain.plataforma.acesso.usuarioSessao.repository.Usuario
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
+
 class UsuarioSessaoServiceTest {
+
+    private static final String REFRESH_EXTERNO = "refresh-externo";
+    private final EntityManager entityManagerPlataforma = mock(EntityManager.class);
+    private final EntityManager entityManagerTenant = mock(EntityManager.class);
+
+    @SuppressWarnings("unchecked")
+    private final TypedQuery<Object[]> projecaoExterna = mock(TypedQuery.class, RETURNS_SELF);
+
+    private final jakarta.persistence.Query credencialBloqueada = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+    private final jakarta.persistence.Query geracaoInicial = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+    private final jakarta.persistence.Query geracaoBloqueada = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+    private final jakarta.persistence.Query sessaoDaGeracao = mock(jakarta.persistence.Query.class, RETURNS_SELF);
 
     private UsuarioSessaoRepository repository;
     private TokenSecurity tokenSecurity;
@@ -46,6 +73,10 @@ class UsuarioSessaoServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(entityManagerPlataforma.createQuery(contains("sessao.idVinculoExterno is not null"), eq(Object[].class)))
+                .thenReturn(projecaoExterna);
+        when(entityManagerTenant.createQuery(contains("sessao.idVinculoExterno is not null"), eq(Object[].class)))
+                .thenReturn(projecaoExterna);
         repository = mock(UsuarioSessaoRepository.class);
         sessoesPlataforma = mock(UsuarioSessaoPlataformaRepository.class);
         tokenSecurity = mock(TokenSecurity.class);
@@ -61,6 +92,21 @@ class UsuarioSessaoServiceTest {
         var origem = new ContextoOrigemPersistencia(tenant);
         origem.definirTenant();
         configurarServico(origem);
+        ReflectionTestUtils.setField(service, "contextoTenant", tenant);
+        when(entityManagerTenant.isJoinedToTransaction()).thenReturn(true);
+        when(entityManagerTenant.createNativeQuery(argThat(sql -> sql != null && sql.contains("SELECT geracao")
+                && !sql.contains("FOR SHARE")))).thenReturn(geracaoInicial);
+        when(entityManagerTenant.createNativeQuery(argThat(sql -> sql != null && sql.contains("SELECT geracao")
+                && sql.contains("FOR SHARE")))).thenReturn(geracaoBloqueada);
+        when(entityManagerTenant.createNativeQuery(contains("SET geracao_seguranca"))).thenReturn(sessaoDaGeracao);
+        when(entityManagerTenant.createNativeQuery(contains("WHERE id = :id AND geracao_seguranca =")))
+                .thenReturn(sessaoDaGeracao);
+        when(entityManagerTenant.createNativeQuery(contains("SELECT senha, revisao_credencial FROM usuario"))).thenReturn(credencialBloqueada);
+        when(credencialBloqueada.getSingleResultOrNull()).thenReturn(new Object[]{"senha-criptografada", 1L});
+        when(geracaoInicial.getSingleResultOrNull()).thenReturn(1L);
+        when(geracaoBloqueada.getSingleResultOrNull()).thenReturn(1L);
+        when(sessaoDaGeracao.getSingleResultOrNull()).thenReturn(1L);
+        when(sessaoDaGeracao.executeUpdate()).thenReturn(1);
     }
 
     @Test
@@ -68,7 +114,7 @@ class UsuarioSessaoServiceTest {
     void deveCriarSessaoSalvandoApenasHashDoRefreshToken() {
         var usuario = criarUsuario(1L, "admin@futuro.com");
 
-        String refreshToken = service.criarSessao(usuario, "jti-access", "127.0.0.1", "Postman");
+        String refreshToken = service.criarSessao(usuario, "jti-access", "127.0.0.1", "Postman", service.capturarGeracaoDeAutenticacao());
 
         ArgumentCaptor<UsuarioSessaoModel> captor = ArgumentCaptor.forClass(UsuarioSessaoModel.class);
         verify(repository).save(captor.capture());
@@ -105,6 +151,7 @@ class UsuarioSessaoServiceTest {
 
         var resultado = service.renovarSessao(refreshTokenAtual);
 
+        assertThat(sessao.getIdVinculoExterno()).isNull();
         assertThat(resultado.token()).isEqualTo("novo-jwt-token");
         assertThat(resultado.refreshToken()).isNotBlank();
         assertThat(resultado.refreshToken()).isNotEqualTo(refreshTokenAtual);
@@ -141,31 +188,19 @@ class UsuarioSessaoServiceTest {
     }
 
     @Test
-    @DisplayName("Deve revogar todas as sessoes ativas do usuario")
-    void deveRevogarTodasAsSessoesAtivasDoUsuario() {
-        var usuario = criarUsuario(1L, "admin@futuro.com");
-        var primeiraSessao = criarSessao(usuario, "hash-1", "jti-1");
-        var segundaSessao = criarSessao(usuario, "hash-2", "jti-2");
-
-        when(repository.findAllByUsuarioIdAndStatus(1L, StatusEnum.ATIVO))
-                .thenReturn(List.of(primeiraSessao, segundaSessao));
-
-        service.revogarSessoesDoUsuario(1L, 99L, "ALTERACAO_SENHA");
-
-        assertThat(primeiraSessao.getStatus()).isEqualTo(StatusEnum.INATIVO);
-        assertThat(primeiraSessao.getRevogadoPor()).isEqualTo(99L);
-        assertThat(primeiraSessao.getMotivoRevogacao()).isEqualTo("ALTERACAO_SENHA");
-
-        assertThat(segundaSessao.getStatus()).isEqualTo(StatusEnum.INATIVO);
-        assertThat(segundaSessao.getRevogadoPor()).isEqualTo(99L);
-        assertThat(segundaSessao.getMotivoRevogacao()).isEqualTo("ALTERACAO_SENHA");
-
-        verify(repository).findAllByUsuarioIdAndStatus(1L, StatusEnum.ATIVO);
+    @DisplayName("Deve bloquear o lote empresarial sem produtor autorizado")
+    void deveBloquearLoteEmpresarialSemProdutor() {
+        assertThatThrownBy(() -> service.revogarSessoesDoUsuario(1L, 99L, "ALTERACAO_SENHA"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(repository, never()).findAllByUsuarioIdAndStatus(1L, StatusEnum.ATIVO);
     }
 
     @Test
     @DisplayName("Deve revogar sessoes expiradas")
     void deveRevogarSessoesExpiradas() {
+        var contextoInterno = new ContextoTenant();
+        configurarServico(new ContextoOrigemPersistencia(contextoInterno));
+        ReflectionTestUtils.setField(service, "contextoTenant", contextoInterno);
         var usuario = criarUsuario(1L, "admin@futuro.com");
 
         var primeiraSessao = new UsuarioSessaoModel(
@@ -191,7 +226,14 @@ class UsuarioSessaoServiceTest {
                 org.mockito.ArgumentMatchers.eq(StatusEnum.ATIVO)
         )).thenReturn(List.of(primeiraSessao, segundaSessao));
 
-        service.revogarSessoesExpiradas();
+        ReflectionTestUtils.setField(primeiraSessao, "id", 1L);
+        ReflectionTestUtils.setField(segundaSessao, "id", 2L);
+        service.revogarSessoesExpiradasTenant(9L);
+        var ordem = inOrder(entityManagerTenant);
+        ordem.verify(entityManagerTenant).refresh(primeiraSessao, LockModeType.PESSIMISTIC_WRITE);
+        ordem.verify(entityManagerTenant).refresh(segundaSessao, LockModeType.PESSIMISTIC_WRITE);
+        verifyNoInteractions(transacaoPlataforma, sessoesPlataforma);
+        assertThatThrownBy(contextoInterno::getIdTenant).isInstanceOf(ValidacaoException.class);
 
         assertThat(primeiraSessao.getStatus()).isEqualTo(StatusEnum.INATIVO);
         assertThat(primeiraSessao.getRevogadoPor()).isEqualTo(0L);
@@ -323,8 +365,8 @@ class UsuarioSessaoServiceTest {
     void deveGerarRefreshTokensDiferentes() {
         var usuario = criarUsuario(1L, "admin@futuro.com");
 
-        String primeiroToken = service.criarSessao(usuario, "jti-1", "127.0.0.1", "Postman");
-        String segundoToken = service.criarSessao(usuario, "jti-2", "127.0.0.1", "Postman");
+        String primeiroToken = service.criarSessao(usuario, "jti-1", "127.0.0.1", "Postman", service.capturarGeracaoDeAutenticacao());
+        String segundoToken = service.criarSessao(usuario, "jti-2", "127.0.0.1", "Postman", service.capturarGeracaoDeAutenticacao());
 
         assertThat(primeiroToken).isNotEqualTo(segundoToken);
     }
@@ -368,27 +410,29 @@ class UsuarioSessaoServiceTest {
     @Test
     @DisplayName("Deve retornar true quando access token estiver ativo")
     void deveRetornarTrueQuandoAccessTokenEstiverAtivo() {
-        when(repository.existsByAccessTokenJtiAndStatus("jti-ativo", StatusEnum.ATIVO))
-                .thenReturn(true);
+        when(entityManagerTenant.createNativeQuery(contains("controle.geracao = sessao.geracao_seguranca")))
+                .thenReturn(sessaoDaGeracao);
+        when(sessaoDaGeracao.getSingleResultOrNull()).thenReturn(true ? 1L : null);
 
         boolean resultado = service.accessTokenEstaAtivo("jti-ativo");
 
         assertThat(resultado).isTrue();
 
-        verify(repository).existsByAccessTokenJtiAndStatus("jti-ativo", StatusEnum.ATIVO);
+        verify(entityManagerTenant).createNativeQuery(contains("controle.geracao = sessao.geracao_seguranca"));
     }
 
     @Test
     @DisplayName("Deve retornar false quando access token nao estiver ativo")
     void deveRetornarFalseQuandoAccessTokenNaoEstiverAtivo() {
-        when(repository.existsByAccessTokenJtiAndStatus("jti-inativo", StatusEnum.ATIVO))
-                .thenReturn(false);
+        when(entityManagerTenant.createNativeQuery(contains("controle.geracao = sessao.geracao_seguranca")))
+                .thenReturn(sessaoDaGeracao);
+        when(sessaoDaGeracao.getSingleResultOrNull()).thenReturn(false ? 1L : null);
 
         boolean resultado = service.accessTokenEstaAtivo("jti-inativo");
 
         assertThat(resultado).isFalse();
 
-        verify(repository).existsByAccessTokenJtiAndStatus("jti-inativo", StatusEnum.ATIVO);
+        verify(entityManagerTenant).createNativeQuery(contains("controle.geracao = sessao.geracao_seguranca"));
         verify(transacaoTenant).getTransaction(argThat(definicao -> definicao.isReadOnly()));
         verifyNoInteractions(transacaoPlataforma, sessoesPlataforma);
     }
@@ -419,11 +463,42 @@ class UsuarioSessaoServiceTest {
     @Test
     void salvaSessaoDaPlataformaSomenteNaUnidadeCentral() {
         usarPlataforma();
-        service.criarSessao(criarUsuario(1L, "admin@futuro.com"), "jti", null, null);
+        var usuario = criarUsuario(1L, "admin@futuro.com");
+        var consulta = credencialPlataforma(usuario.getSenha());
+        service.criarSessao(usuario, "jti", null, null);
 
-        verify(transacaoPlataforma).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
-        verify(sessoesPlataforma).save(any(UsuarioSessaoModel.class));
+        var ordem = inOrder(transacaoPlataforma, consulta, sessoesPlataforma);
+        ordem.verify(transacaoPlataforma).getTransaction(argThat(definicao -> !definicao.isReadOnly()));
+        ordem.verify(consulta).getSingleResultOrNull();
+        ordem.verify(sessoesPlataforma).save(any(UsuarioSessaoModel.class));
+        verify(consulta).setParameter("id", usuario.getId());
+        verify(consulta).setParameter("ativo", StatusEnum.ATIVO.ordinal());
         verifyNoInteractions(transacaoTenant, repository);
+    }
+
+    @Test
+    void recusaSessaoCentralQuandoASenhaAutenticadaMudou() {
+        usarPlataforma();
+        credencialPlataforma("outra-credencial");
+        assertThatThrownBy(() -> service.criarSessao(criarUsuario(1L, "admin@futuro.com"), "jti", null, null))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        verifyNoInteractions(sessoesPlataforma, transacaoTenant, repository);
+    }
+
+    @Test
+    void recusaSessaoCentralSemUsuarioAtivo() {
+        usarPlataforma();
+        credencialPlataforma(null);
+        assertThatThrownBy(() -> service.criarSessao(criarUsuario(1L, "admin@futuro.com"), "jti", null, null))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        verifyNoInteractions(sessoesPlataforma, transacaoTenant, repository);
+    }
+
+    private Query credencialPlataforma(String senha) {
+        var consulta = mock(Query.class, org.mockito.Mockito.RETURNS_SELF);
+        when(entityManagerPlataforma.createNativeQuery(contains("status = :ativo FOR SHARE"))).thenReturn(consulta);
+        when(consulta.getSingleResultOrNull()).thenReturn(senha);
+        return consulta;
     }
 
     @Test
@@ -452,6 +527,100 @@ class UsuarioSessaoServiceTest {
         verifyNoInteractions(transacaoPlataforma, transacaoTenant, sessoesPlataforma, repository);
     }
 
+    @Test
+    void renovaSessaoExternaNaOrdemVinculoUsuarioSessaoECommit() {
+        var dados = prepararRenovacaoExterna(FalhaExterna.NENHUMA);
+        when(tokenSecurity.gerarTokenComJti(dados.usuario()))
+                .thenReturn(new TokenGeradoSecurity("jwt-novo", "jti-novo"));
+
+        var resultado = service.renovarSessao(REFRESH_EXTERNO);
+
+        var ordem = inOrder(transacaoTenant, entityManagerTenant, tokenSecurity);
+        ordem.verify(transacaoTenant).getTransaction(any(TransactionDefinition.class));
+        ordem.verify(entityManagerTenant).refresh(dados.vinculo(), LockModeType.PESSIMISTIC_WRITE);
+        ordem.verify(entityManagerTenant).refresh(dados.usuario(), LockModeType.PESSIMISTIC_WRITE);
+        ordem.verify(entityManagerTenant).refresh(dados.sessao(), LockModeType.PESSIMISTIC_WRITE);
+        ordem.verify(tokenSecurity).gerarTokenComJti(dados.usuario());
+        ordem.verify(transacaoTenant).commit(any());
+        assertThat(resultado.token()).isEqualTo("jwt-novo");
+        assertThat(dados.sessao().getRefreshTokenHash()).isEqualTo(service.gerarHash(resultado.refreshToken()));
+        assertThat(dados.sessao().getIdVinculoExterno()).isEqualTo(12L);
+        verifyNoInteractions(transacaoPlataforma, entityManagerPlataforma, sessoesPlataforma);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = FalhaExterna.class, names = "NENHUMA", mode = EnumSource.Mode.EXCLUDE)
+    void rejeitaRenovacaoExternaQuandoEstadoRelidoNaoPermite(FalhaExterna falha) {
+        var dados = prepararRenovacaoExterna(falha);
+        var leitura = new SimpleTransactionStatus(true);
+        var escrita = new SimpleTransactionStatus(true);
+        when(transacaoTenant.getTransaction(argThat(definicao -> definicao != null && definicao.isReadOnly())))
+                .thenReturn(leitura);
+        when(transacaoTenant.getTransaction(argThat(definicao -> definicao != null && !definicao.isReadOnly())))
+                .thenReturn(escrita);
+
+        assertThatThrownBy(() -> service.renovarSessao(REFRESH_EXTERNO))
+                .isInstanceOf(RefreshTokenException.class);
+
+        verify(transacaoTenant).commit(leitura);
+        verify(transacaoTenant).rollback(escrita);
+        verify(transacaoTenant, never()).commit(escrita);
+        verifyNoInteractions(tokenSecurity, transacaoPlataforma, entityManagerPlataforma, sessoesPlataforma);
+        if (falha == FalhaExterna.HASH_ALTERADO) {
+            verify(entityManagerTenant).refresh(dados.sessao(), LockModeType.PESSIMISTIC_WRITE);
+            assertThat(dados.sessao().getRefreshTokenHash()).isEqualTo("hash-atualizado");
+        }
+    }
+
+    private DadosExternos prepararRenovacaoExterna(FalhaExterna falha) {
+        var instante = Instant.now();
+        var usuario = criarUsuario(1L, "admin@futuro.com");
+        var vinculo = new UsuarioIdentidadeExternaModel(1L, "https://idp.teste", "sub", 1L, instante);
+        ReflectionTestUtils.setField(vinculo, "id", 12L);
+        String hash = service.gerarHash(REFRESH_EXTERNO);
+        var sessao = UsuarioSessaoModel.criarComIdentidadeExterna(
+                usuario, vinculo, hash, "jti", LocalDateTime.now().plusDays(1), null, null
+        );
+
+        when(projecaoExterna.getSingleResultOrNull())
+                .thenReturn(new Object[]{21L, 1L, 12L});
+        when(entityManagerTenant.find(UsuarioIdentidadeExternaModel.class, 12L)).thenReturn(vinculo);
+        when(entityManagerTenant.find(UsuarioModel.class, 1L)).thenReturn(usuario);
+        when(entityManagerTenant.find(UsuarioSessaoModel.class, 21L)).thenReturn(sessao);
+        when(transacaoTenant.getTransaction(any(TransactionDefinition.class)))
+                .thenReturn(new SimpleTransactionStatus(true));
+
+        switch (falha) {
+            case NENHUMA -> { }
+            case VINCULO_REVOGADO -> doAnswer(invocacao -> {
+                vinculo.revogar(1L, "REVOGADO", instante);
+                return null;
+            }).when(entityManagerTenant).refresh(vinculo, LockModeType.PESSIMISTIC_WRITE);
+            case USUARIO_INATIVO -> doAnswer(invocacao -> {
+                ReflectionTestUtils.setField(usuario, "status", StatusEnum.INATIVO);
+                return null;
+            }).when(entityManagerTenant).refresh(usuario, LockModeType.PESSIMISTIC_WRITE);
+            case HASH_ALTERADO -> doAnswer(invocacao -> {
+                sessao.atualizarRefreshToken("hash-atualizado", "jti-concorrente", LocalDateTime.now().plusDays(1));
+                return null;
+            }).when(entityManagerTenant).refresh(sessao, LockModeType.PESSIMISTIC_WRITE);
+            case SESSAO_INVALIDA -> doAnswer(invocacao -> {
+                sessao.revogar(1L, "LOGOUT");
+                return null;
+            }).when(entityManagerTenant).refresh(sessao, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return new DadosExternos(usuario, vinculo, sessao);
+    }
+
+    private enum FalhaExterna {
+        NENHUMA, VINCULO_REVOGADO, USUARIO_INATIVO, HASH_ALTERADO, SESSAO_INVALIDA
+    }
+
+    private record DadosExternos(
+            UsuarioModel usuario, UsuarioIdentidadeExternaModel vinculo, UsuarioSessaoModel sessao
+    ) {
+    }
+
     private void usarPlataforma() {
         var origem = new ContextoOrigemPersistencia(new ContextoTenant());
         origem.definirPlataforma();
@@ -464,6 +633,8 @@ class UsuarioSessaoServiceTest {
                 transacaoPlataforma, transacaoTenant
         );
         ReflectionTestUtils.setField(service, "refreshTokenExpirationDays", 7L);
+        ReflectionTestUtils.setField(service, "entityManagerPlataforma", entityManagerPlataforma);
+        ReflectionTestUtils.setField(service, "entityManagerTenant", entityManagerTenant);
     }
 
     private UsuarioSessaoModel criarSessao(UsuarioModel usuario, String refreshTokenHash, String accessTokenJti) {
@@ -480,6 +651,38 @@ class UsuarioSessaoServiceTest {
     private UsuarioModel criarUsuario(Long id, String email) {
         var usuario = new UsuarioModel(new UsuarioRecord(email, "Senha@123"), "senha-criptografada");
         ReflectionTestUtils.setField(usuario, "id", id);
+        ReflectionTestUtils.setField(usuario, "revisaoCredencial", 1L);
         return usuario;
     }
+    @Test
+    void geracaoCapturadaAntesDaSuspensaoNaoPodeGravarSessao() {
+        var geracaoAntiga = service.capturarGeracaoDeAutenticacao();
+        when(geracaoBloqueada.getSingleResultOrNull()).thenReturn(2L);
+        var usuario = criarUsuario(1L, "admin@futuro.com");
+
+        assertThatThrownBy(() -> service.criarSessao(usuario, "jti", null, null, geracaoAntiga))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        verifyNoInteractions(repository, sessoesPlataforma);
+    }
+
+    @Test
+    void senhaValidadaAntesDaTrocaNaoEmiteSessao() {
+        var geracao = service.capturarGeracaoDeAutenticacao();
+        var usuario = criarUsuario(1L, "admin@futuro.com");
+        when(credencialBloqueada.getSingleResultOrNull()).thenReturn(new Object[]{"senha-criptografada", 2L});
+
+        assertThatThrownBy(() -> service.criarSessao(usuario, "jti", null, null, geracao))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        verify(repository, never()).save(any());
+        verify(transacaoTenant).rollback(any());
+    }
+
+    @Test
+    void renovacaoNaoEmiteTokenSeGeracaoMudouAposCaptura() {
+        when(geracaoBloqueada.getSingleResultOrNull()).thenReturn(2L);
+        assertThatThrownBy(() -> service.renovarSessao("refresh-da-geracao-anterior"))
+                .isInstanceOf(ValidacaoException.class);
+        verifyNoInteractions(tokenSecurity, repository, sessoesPlataforma);
+    }
+
 }

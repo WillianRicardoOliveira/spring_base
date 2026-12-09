@@ -1,0 +1,14 @@
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: none
+
+p01:
+  jdbc-base: jdbc:mysql://127.0.0.1:3306/
+  jdbc-isolado: jdbc:mysql://127.0.0.1:63266/
+  schemas:
+    CENTRAL: erp_dpt_val_central
+    A: erp_dpt_val_a
+    B: erp_dpt_val_b

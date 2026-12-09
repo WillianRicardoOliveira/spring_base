@@ -32,6 +32,9 @@ public class PerfilController {
 
 	private final PerfilService service;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.empresa.erp.domain.acesso.perfil.service.RevogacaoPerfisTenantService revogacoes;
+
 	@PostMapping
 	@PreAuthorize("hasAuthority('ACESSO_PERFIL_CRIAR')")
 	public ResponseEntity<DetalhePerfilRecord> cadastrar(@RequestBody @Valid PerfilRecord dados, UriComponentsBuilder uriBuilder) {
@@ -55,7 +58,11 @@ public class PerfilController {
 	@DeleteMapping("/{id}")
 	@PreAuthorize("hasAuthority('ACESSO_PERFIL_EXCLUIR')")
 	public ResponseEntity<Void> excluir(@PathVariable Long id) {
-	    service.excluir(id);
+	    if (revogacoes == null) {
+	        service.excluir(id);
+	    } else {
+	        revogacoes.revogar(com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Tipo.PERFIL, id);
+	    }
 	    return ResponseEntity.noContent().build();
 	}
 

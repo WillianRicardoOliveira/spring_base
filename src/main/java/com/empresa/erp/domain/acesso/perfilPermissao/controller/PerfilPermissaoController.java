@@ -31,6 +31,9 @@ public class PerfilPermissaoController {
 
     private final PerfilPermissaoService service;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.empresa.erp.domain.acesso.perfil.service.RevogacaoPerfisTenantService revogacoes;
+
     @PostMapping
     @PreAuthorize("hasAuthority('ACESSO_PERFIL_PERMISSAO_CRIAR')")
     public ResponseEntity<DetalhePerfilPermissaoRecord> cadastrar(@RequestBody @Valid PerfilPermissaoRecord dados, UriComponentsBuilder uriBuilder) {
@@ -48,7 +51,11 @@ public class PerfilPermissaoController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('ACESSO_PERFIL_PERMISSAO_EXCLUIR')")
     public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        service.excluir(id);
+        if (revogacoes == null) {
+            service.excluir(id);
+        } else {
+            revogacoes.revogar(com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Tipo.PERFIL_PERMISSAO, id);
+        }
         return ResponseEntity.noContent().build();
     }
 

@@ -17,7 +17,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,7 +25,6 @@ import lombok.NoArgsConstructor;
 @Entity(name = "PerfilModel")
 @Getter
 @NoArgsConstructor
-@AllArgsConstructor
 @EqualsAndHashCode(of = "id", callSuper = false)
 public class PerfilModel extends AuditoriaModel {
 
@@ -63,6 +61,30 @@ public class PerfilModel extends AuditoriaModel {
 
     @Enumerated(EnumType.ORDINAL)
     private StatusEnum status;
+
+    @jakarta.persistence.Transient
+    private Long revisaoSeguranca;
+
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT,
+            org.hibernate.generator.EventType.UPDATE})
+    public Long getRevisaoSeguranca() {
+        return revisaoSeguranca;
+    }
+
+    protected void setRevisaoSeguranca(Long revisaoSeguranca) {
+        this.revisaoSeguranca = revisaoSeguranca;
+    }
+
+    public PerfilModel(Long id, OrganizacaoModel organizacao, String nome, String descricao,
+            TipoPerfilSistemaEnum tipoSistema, StatusEnum status) {
+        this.id = id;
+        this.organizacao = organizacao;
+        this.nome = nome;
+        this.descricao = descricao;
+        this.tipoSistema = tipoSistema;
+        this.status = status;
+    }
+
 
     public PerfilModel(
             OrganizacaoModel organizacao,

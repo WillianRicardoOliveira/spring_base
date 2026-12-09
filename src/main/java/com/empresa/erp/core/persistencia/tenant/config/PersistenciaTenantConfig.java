@@ -1,6 +1,7 @@
 package com.empresa.erp.core.persistencia.tenant.config;
 
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.hibernate.cfg.CacheSettings;
 import org.hibernate.cfg.JdbcSettings;
@@ -11,7 +12,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.hibernate.autoconfigure.HibernateProperties;
 import org.springframework.boot.hibernate.autoconfigure.HibernateSettings;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.repository.config.BootstrapMode;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -19,6 +19,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 
 import com.empresa.erp.core.tenant.conexao.ProvedorConexaoTenant;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.core.tenant.contexto.ResolvedorIdentificadorTenant;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -29,7 +30,6 @@ import jakarta.persistence.EntityManagerFactory;
  * <p>A fábrica inicializa sem banco padrão. Cada banco empresarial é
  * validado pelo gerenciador de pools antes de receber conexões da unidade.</p>
  */
-@Import(ProvedorConexaoTenant.class)
 @EnableJpaRepositories(
         basePackages = {
                 "com.empresa.erp.domain.acesso.abrangencia.repository",
@@ -38,6 +38,7 @@ import jakarta.persistence.EntityManagerFactory;
                 "com.empresa.erp.domain.acesso.permissao.repository",
                 "com.empresa.erp.domain.acesso.usuarioEmpresa.repository",
                 "com.empresa.erp.domain.acesso.usuarioEstabelecimento.repository",
+                "com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.repository",
                 "com.empresa.erp.domain.acesso.usuarioLoginTentativa.repository",
                 "com.empresa.erp.domain.acesso.usuarioOrganizacao.repository",
                 "com.empresa.erp.domain.acesso.usuarioPerfil.repository",
@@ -62,29 +63,31 @@ public class PersistenciaTenantConfig {
     /**
      * Cria a fábrica com os tipos JPA empresariais e o acesso por tenant.
      *
-     * @param provedorConexaoTenant - Provedor exclusivo de conexões empresariais.
-     * @param resolvedorIdentificadorTenant - Resolvedor do tenant em contexto.
+     * @param provedorConexao - Fábrica do provedor exclusivo de conexões empresariais.
+     * @param contextoTenant - Contexto empresarial da operação.
      * @return Fábrica de entidades exclusiva da persistência empresarial.
      */
     @Bean(name = "tenantEntityManagerFactory")
     public LocalContainerEntityManagerFactoryBean tenantEntityManagerFactory(
-            ProvedorConexaoTenant provedorConexaoTenant,
-            ResolvedorIdentificadorTenant resolvedorIdentificadorTenant
+            @Qualifier("provedorConexaoPersistenciaTenant") Supplier<ProvedorConexaoTenant> provedorConexao,
+            ContextoTenant contextoTenant
     ) {
         Map<String, Object> propriedades = new HibernateProperties()
                 .determineHibernateProperties(Map.of(), new HibernateSettings());
 
+        // O Hibernate procura esses SPI no BeanContainer quando não são configurados.
+        // Instâncias locais impedem que essa descoberta alcance a fábrica central.
         propriedades.put(JdbcSettings.DIALECT, MySQLDialect.class.getName());
         propriedades.put(JdbcSettings.JAKARTA_HBM2DDL_DB_MAJOR_VERSION, 8);
         propriedades.put(JdbcSettings.JAKARTA_HBM2DDL_DB_MINOR_VERSION, 0);
         propriedades.put(JdbcSettings.ALLOW_METADATA_ON_BOOT, false);
         propriedades.put(
                 MultiTenancySettings.MULTI_TENANT_CONNECTION_PROVIDER,
-                provedorConexaoTenant
+                provedorConexao.get()
         );
         propriedades.put(
                 MultiTenancySettings.MULTI_TENANT_IDENTIFIER_RESOLVER,
-                resolvedorIdentificadorTenant
+                new ResolvedorIdentificadorTenant(contextoTenant)
         );
         propriedades.put(SchemaToolingSettings.HBM2DDL_AUTO, "none");
         propriedades.put(
@@ -102,6 +105,7 @@ public class PersistenciaTenantConfig {
                 new LocalContainerEntityManagerFactoryBean();
         fabrica.setPersistenceUnitName("tenant");
         fabrica.setManagedTypes(TiposPersistenciaTenant.obter());
+        fabrica.setMappingResources(TiposPersistenciaTenant.MAPEAMENTO_REVISOES_ACESSO);
         fabrica.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         fabrica.setJpaPropertyMap(propriedades);
         return fabrica;

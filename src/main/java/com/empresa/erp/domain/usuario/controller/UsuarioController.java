@@ -34,6 +34,9 @@ public class UsuarioController {
 
     private final UsuarioService service;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.empresa.erp.domain.usuario.service.RevogacaoVinculoOrganizacionalService revogacaoVinculo;
+
     @PostMapping
     @PreAuthorize(
             "hasAuthority('ACESSO_USUARIO_CRIAR')"
@@ -98,7 +101,11 @@ public class UsuarioController {
     public ResponseEntity<Void> excluir(
             @PathVariable Long id
     ) {
-        service.excluir(id);
+        if (revogacaoVinculo == null) {
+            service.excluir(id);
+        } else {
+            revogacaoVinculo.revogar(id);
+        }
 
         return ResponseEntity
                 .noContent()

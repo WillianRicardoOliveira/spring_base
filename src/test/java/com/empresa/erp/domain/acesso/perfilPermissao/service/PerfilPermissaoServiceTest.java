@@ -686,6 +686,10 @@ class PerfilPermissaoServiceTest {
                         permissao
                 );
 
+        when(repository.localizarPerfilDaPermissao(3L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(1L));
+        when(perfilRepository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(1L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(perfil));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
@@ -739,6 +743,10 @@ class PerfilPermissaoServiceTest {
                         permissao
                 );
 
+        when(repository.localizarPerfilDaPermissao(3L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(1L));
+        when(perfilRepository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(1L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(perfilAdministrador));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 

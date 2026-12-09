@@ -2,7 +2,9 @@ package com.empresa.erp.domain.plataforma.tenant.repository;
 
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 import com.empresa.erp.core.tenant.estado.EstadoCicloVidaTenant;
 import com.empresa.erp.domain.plataforma.tenant.model.TenantModel;
@@ -21,7 +23,18 @@ public interface TenantPlataformaRepository extends Repository<TenantModel, Long
      * @param estadoCicloVida - Estado exigido; para acesso empresarial, deve ser ATIVO.
      * @return Candidato às verificações adicionais, ou {@code Optional} vazio.
      */
+    @Query("""
+            select tenant from TenantModel tenant
+            where tenant.subdominio = :subdominio
+              and tenant.acessoHabilitado = true
+              and tenant.estadoCicloVida = :estado
+              and tenant.localizacaoBancoTenantId is not null
+              and exists (
+                  select ativacao.operacaoId from TenantAtivacaoModel ativacao where ativacao.tenantId = tenant.id
+              )
+            """)
     Optional<TenantModel>
-            findBySubdominioAndAcessoHabilitadoTrueAndEstadoCicloVidaAndLocalizacaoBancoTenantIdIsNotNull(String subdominio, EstadoCicloVidaTenant estadoCicloVida);
+            findBySubdominioAndAcessoHabilitadoTrueAndEstadoCicloVidaAndLocalizacaoBancoTenantIdIsNotNull(
+                    @Param("subdominio") String subdominio, @Param("estado") EstadoCicloVidaTenant estadoCicloVida);
     
 }

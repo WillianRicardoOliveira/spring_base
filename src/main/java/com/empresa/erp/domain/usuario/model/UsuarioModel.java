@@ -11,7 +11,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,7 +19,6 @@ import lombok.NoArgsConstructor;
 @Entity(name = "UsuarioModel")
 @Getter
 @NoArgsConstructor
-@AllArgsConstructor
 @EqualsAndHashCode(of = "id", callSuper = false)
 public class UsuarioModel extends AuditoriaModel {
 
@@ -34,6 +32,26 @@ public class UsuarioModel extends AuditoriaModel {
 
     @Enumerated(EnumType.ORDINAL)
     private StatusEnum status;
+
+    @jakarta.persistence.Transient
+    private Long revisaoCredencial;
+
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT,
+            org.hibernate.generator.EventType.UPDATE})
+    public Long getRevisaoCredencial() {
+        return revisaoCredencial;
+    }
+
+    protected void setRevisaoCredencial(Long revisaoCredencial) {
+        this.revisaoCredencial = revisaoCredencial;
+    }
+
+    public UsuarioModel(Long id, String email, String senha, StatusEnum status) {
+        this.id = id;
+        this.email = email;
+        this.senha = senha;
+        this.status = status;
+    }
 
     public UsuarioModel(
             UsuarioRecord dados,

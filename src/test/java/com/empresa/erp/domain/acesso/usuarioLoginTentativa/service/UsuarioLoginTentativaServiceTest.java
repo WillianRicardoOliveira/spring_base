@@ -332,4 +332,44 @@ class UsuarioLoginTentativaServiceTest {
                 eq(UsuarioLoginTentativaModel.class))).thenReturn(query);
         when(query.getSingleResultOrNull()).thenReturn(tentativa);
     }
+    @Test
+    void consomeReservaUmaVezEPreservaIsolamentoDaUnidade() {
+        var tenant = new ContextoTenant();
+        tenant.definir(9L);
+        var origem = new ContextoOrigemPersistencia(tenant);
+        origem.definirTenant();
+        configurarServico(origem);
+        ReflectionTestUtils.setField(service, "contextoTenant", tenant);
+        ReflectionTestUtils.setField(service, "vigenciaReservaMs", 30000);
+        var chave = java.util.UUID.randomUUID();
+        var sucesso = UsuarioLoginTentativaRepository.ResultadoTentativa.SUCESSO;
+        when(repository.reservarTentativa("usuario@teste.com", 5, 30000)).thenReturn(Optional.of(chave));
+        when(repository.consumirTentativa("usuario@teste.com", chave, sucesso, 5, 15)).thenReturn(true, false);
+
+        var reserva = service.reservar("Usuario@Teste.com");
+        service.confirmarSucesso(reserva);
+        assertThatThrownBy(() -> service.confirmarSucesso(reserva))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        verifyNoInteractions(repositoryPlataforma, transacaoPlataforma, transacaoTenant);
+    }
+
+    @Test
+    void separaExpiracaoDeCredenciaisInvalidasELiberaReservaOperacional() {
+        var origem = new ContextoOrigemPersistencia(new ContextoTenant());
+        origem.definirPlataforma();
+        configurarServico(origem);
+        ReflectionTestUtils.setField(service, "vigenciaReservaMs", 30000);
+        var chave = java.util.UUID.randomUUID();
+        when(repositoryPlataforma.reservarTentativa("usuario@teste.com", 5, 30000))
+                .thenReturn(Optional.empty(), Optional.of(chave));
+        assertThatThrownBy(() -> service.reservar("usuario@teste.com"))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        service.liberarReserva(service.reservar("usuario@teste.com"));
+        verify(repositoryPlataforma).consumirTentativa("usuario@teste.com", chave,
+                UsuarioLoginTentativaRepository.ResultadoTentativa.ABANDONADA, 5, 15);
+        service.limparReservasVencidasPlataforma();
+        verify(repositoryPlataforma).excluirLoteReservasVencidas();
+        verifyNoInteractions(repository, transacaoTenant);
+    }
+
 }

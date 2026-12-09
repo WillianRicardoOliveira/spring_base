@@ -25,6 +25,7 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 import lombok.RequiredArgsConstructor;
 
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class PerfilPermissaoService {
 
@@ -151,8 +152,22 @@ public class PerfilPermissaoService {
         );
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void excluir(Long id) {
+        efetivarExclusao(id);
+    }
+
+    @Transactional(transactionManager = "tenantTransactionManager",
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void excluirEmpresarial(Long id) {
+        efetivarExclusao(id);
+    }
+
+    private void efetivarExclusao(Long id) {
+        Long organizacao = contextoOrganizacao.getIdOrganizacao();
+        Long perfil = repository.localizarPerfilDaPermissao(id, organizacao, StatusEnum.ATIVO)
+                .orElseThrow(() -> new ValidacaoException("Vinculo de permissao nao encontrado ou removido."));
+        buscarPerfilAtivoParaAtualizacao(perfil, organizacao);
         PerfilPermissaoModel perfilPermissao =
                 buscarVinculoAtivo(id);
 

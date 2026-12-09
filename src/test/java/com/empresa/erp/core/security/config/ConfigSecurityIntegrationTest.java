@@ -1,6 +1,10 @@
 package com.empresa.erp.core.security.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -10,6 +14,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -29,7 +35,12 @@ import com.empresa.erp.core.security.handler.AutenticacaoEntryPoint;
 import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.service.AutoridadesOrganizacaoService;
 import com.empresa.erp.core.security.service.AutoridadesPlataformaService;
-import com.empresa.erp.core.security.service.SsoSecurity;
+import com.empresa.erp.core.security.service.AutenticacaoExternaService;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
+import com.empresa.erp.core.tenant.filter.ResolucaoTenantFilter;
+import com.empresa.erp.core.tenant.identificador.SubdominioTenant;
+import com.empresa.erp.core.tenant.service.ResolucaoTenantService;
 import com.empresa.erp.core.security.service.UsuarioAutenticadoService;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.service.UsuarioLoginTentativaService;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
@@ -38,16 +49,31 @@ import jakarta.servlet.Filter;
 
 @WebMvcTest(
         controllers = AutenticacaoController.class,
-        properties = "app.security.swagger-public=false"
+        properties = {
+                "app.security.swagger-public=false",
+                "app.tenant.base-domain=clientes.teste",
+                "app.tenant.platform-hosts[0]=plataforma.teste"
+        }
 )
 @ActiveProfiles("test")
 @Import({
         ConfigSecurity.class,
         FilterSecurity.class,
         AutenticacaoEntryPoint.class,
-        AcessoNegadoHandler.class
+        AcessoNegadoHandler.class,
+        ContextoTenant.class,
+        ContextoOrigemPersistencia.class
 })
 class ConfigSecurityIntegrationTest {
+
+    private static final String HOST_PLATAFORMA = "plataforma.teste";
+    private static final String HOST_TENANT = "empresa.clientes.teste";
+
+    @Autowired
+    private ContextoTenant contextoTenant;
+
+    @MockitoBean
+    private ResolucaoTenantService resolucaoTenantService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -62,7 +88,7 @@ class ConfigSecurityIntegrationTest {
     private TokenSecurity tokenSecurity;
 
     @MockitoBean
-    private SsoSecurity ssoSecurity;
+    private AutenticacaoExternaService autenticacaoExternaService;
 
     @MockitoBean
     private UsuarioSessaoService
@@ -114,6 +140,9 @@ class ConfigSecurityIntegrationTest {
                         ContextoOrganizacaoFilter.class
                 );
 
+        assertThat(localizarFiltro(filtros, ResolucaoTenantFilter.class))
+                .isBetween(0, indiceAutenticacao - 1);
+
         assertThat(indiceAutenticacao)
                 .isGreaterThanOrEqualTo(0);
 
@@ -136,6 +165,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login")
+                        .header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -154,6 +184,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login/refresh")
+                        .header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -172,6 +203,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login/logout")
+                        .header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -182,22 +214,30 @@ class ConfigSecurityIntegrationTest {
                 );
     }
 
-    @Test
-    @DisplayName(
-            "Deve permitir acesso público ao login SSO"
-    )
-    void devePermitirAcessoPublicoAoLoginSso()
-            throws Exception {
-        mockMvc.perform(
-                post("/login/sso")
-                        .contentType(
-                                MediaType.APPLICATION_JSON
-                        )
-                        .content("{}")
-        )
-                .andExpect(
-                        status().isBadRequest()
-                );
+    @ParameterizedTest
+    @ValueSource(strings = {HOST_PLATAFORMA, HOST_TENANT})
+    void negaSsoPelaCadeiaMesmoComUsuarioAutenticado(String host) throws Exception {
+        if (HOST_TENANT.equals(host)) {
+            doAnswer(invocacao -> {
+                contextoTenant.definir(9L);
+                return null;
+            }).when(resolucaoTenantService).resolver(new SubdominioTenant("empresa"));
+        }
+
+        mockMvc.perform(post("/login/sso")
+                        .header("Host", host)
+                        .with(user("usuario-teste"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"credencial-sintetica\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(result -> assertThat(result.getHandler()).isNull());
+
+        if (HOST_TENANT.equals(host)) {
+            verify(resolucaoTenantService).resolver(new SubdominioTenant("empresa"));
+        } else {
+            verifyNoInteractions(resolucaoTenantService);
+        }
+        verifyNoInteractions(autenticacaoExternaService, manager, tokenSecurity, usuarioSessaoService);
     }
 
     @Test
@@ -210,7 +250,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/consulta"
-                )
+                ).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -231,7 +271,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/aceite/novo-usuario"
-                )
+                ).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -248,8 +288,12 @@ class ConfigSecurityIntegrationTest {
     )
     void deveBloquearEndpointProtegidoSemAutenticacao()
             throws Exception {
+        doAnswer(invocacao -> {
+            contextoTenant.definir(9L);
+            return null;
+        }).when(resolucaoTenantService).resolver(new SubdominioTenant("empresa"));
         mockMvc.perform(
-                get("/perfil")
+                get("/perfil").header("Host", HOST_TENANT)
         )
                 .andExpect(
                         status().isUnauthorized()
@@ -271,7 +315,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/aceite/usuario-existente"
-                )
+                ).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -294,7 +338,7 @@ class ConfigSecurityIntegrationTest {
     void deveBloquearSwaggerQuandoNaoPublico()
             throws Exception {
         mockMvc.perform(
-                get("/swagger-ui/index.html")
+                get("/swagger-ui/index.html").header("Host", HOST_PLATAFORMA)
         )
                 .andExpect(
                         status().isUnauthorized()
@@ -322,4 +366,35 @@ class ConfigSecurityIntegrationTest {
 
         return -1;
     }
+    @Test
+    void rejeitaPostDeFormularioNosComandosDeCredenciais() throws Exception {
+        for (String rota : java.util.List.of("/login", "/login/refresh", "/login/logout",
+                "/plataforma/organizacao/convite/consulta", "/plataforma/organizacao/convite/aceite/novo-usuario")) {
+            mockMvc.perform(post(rota).header("Host", HOST_PLATAFORMA)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
+                    .content("token=sintetico")).andExpect(status().isForbidden());
+        }
+    }
+    @ParameterizedTest
+    @ValueSource(strings = {"Forwarded", "X-Forwarded-Host", "X-Forwarded-Port",
+            "X-Forwarded-Proto", "X-Forwarded-Prefix"})
+    void rejeitaMetadadosDeProxyQuePodemMudarAOrigemDaRequisicao(String cabecalho) throws Exception {
+        mockMvc.perform(post("/login").header("Host", HOST_PLATAFORMA)
+                .header(cabecalho, "nao-confiavel.teste")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void negaPreflightDeOrigemNaoConfigurada() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/login")
+                .header("Host", HOST_PLATAFORMA)
+                .header("Origin", "https://origem-nao-configurada.invalid")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .doesNotExist("Access-Control-Allow-Origin"));
+    }
+
 }

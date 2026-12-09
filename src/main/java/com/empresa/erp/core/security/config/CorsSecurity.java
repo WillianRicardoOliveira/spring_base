@@ -11,7 +11,11 @@ public class CorsSecurity implements WebMvcConfigurer {
     private final String[] allowedOrigins;
 
     public CorsSecurity(@Value("${app.cors.allowed-origins}") String[] allowedOrigins) {
-        this.allowedOrigins = allowedOrigins;
+        this.allowedOrigins = java.util.Arrays.stream(allowedOrigins).map(String::strip).toArray(String[]::new);
+        if (this.allowedOrigins.length == 0 || java.util.Arrays.stream(this.allowedOrigins)
+                .anyMatch(origem -> !origemValida(origem))) {
+            throw new IllegalArgumentException("Origens CORS devem ser HTTP(S) explícitas e canônicas.");
+        }
     }
 
     @Override
@@ -19,7 +23,18 @@ public class CorsSecurity implements WebMvcConfigurer {
         registry.addMapping("/**")
             .allowedOrigins(allowedOrigins)
             .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-            .allowedHeaders("*");
+            .allowedHeaders("*")
+            .allowCredentials(false);
     }
 
+    private static boolean origemValida(String valor) {
+        try {
+            var uri = java.net.URI.create(valor);
+            return ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                    && uri.getHost() != null && uri.getRawUserInfo() == null && uri.getRawQuery() == null
+                    && uri.getRawFragment() == null && uri.getRawPath().isEmpty() && !valor.contains("*");
+        } catch (IllegalArgumentException invalida) {
+            return false;
+        }
+    }
 }

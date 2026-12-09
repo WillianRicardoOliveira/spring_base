@@ -116,7 +116,7 @@ public class UsuarioService
                 .map(ListaUsuarioRecord::new);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(
             Long id
     ) {
@@ -159,7 +159,7 @@ public class UsuarioService
         vinculo.inativar();
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheUsuarioRecord reativar(
             Long id
     ) {

@@ -17,6 +17,15 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 public interface UsuarioPerfilRepository
         extends JpaRepository<UsuarioPerfilModel, Long> {
 
+    @Query("""
+            SELECT vinculo.perfil.id
+            FROM UsuarioPerfilModel vinculo
+            WHERE vinculo.id = :id AND vinculo.perfil.organizacao.id = :organizacao
+              AND vinculo.usuarioOrganizacao.organizacao.id = :organizacao AND vinculo.status = :status
+            """)
+    Optional<Long> localizarPerfilDaAtribuicao(@Param("id") Long id, @Param("organizacao") Long organizacao,
+            @Param("status") StatusEnum status);
+
     @EntityGraph(attributePaths = "perfil")
     List<UsuarioPerfilModel>
             findAllByUsuarioOrganizacaoIdAndPerfilOrganizacaoIdAndStatus(

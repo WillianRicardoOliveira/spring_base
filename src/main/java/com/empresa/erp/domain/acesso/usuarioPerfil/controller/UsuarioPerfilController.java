@@ -29,6 +29,9 @@ public class UsuarioPerfilController {
 
     private final UsuarioPerfilService service;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.empresa.erp.domain.acesso.perfil.service.RevogacaoPerfisTenantService revogacoes;
+
     @PostMapping
     @PreAuthorize("hasAuthority('ACESSO_USUARIO_PERFIL_CRIAR')")
     public ResponseEntity<DetalheUsuarioPerfilRecord> cadastrar(@RequestBody @Valid UsuarioPerfilRecord dados, UriComponentsBuilder uriBuilder) {
@@ -46,7 +49,11 @@ public class UsuarioPerfilController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('ACESSO_USUARIO_PERFIL_EXCLUIR')")
     public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        service.excluir(id);
+        if (revogacoes == null) {
+            service.excluir(id);
+        } else {
+            revogacoes.revogar(com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Tipo.USUARIO_PERFIL, id);
+        }
         return ResponseEntity.noContent().build();
     }
 

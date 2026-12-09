@@ -15,6 +15,7 @@ import com.empresa.erp.domain.acesso.abrangencia.service.CompatibilidadePerfilAb
 import com.empresa.erp.domain.acesso.abrangencia.service.RegistroValidadoresDestinatarioAbrangencia;
 import com.empresa.erp.domain.acesso.administrador.service.ProtecaoAdministradorOrganizacaoService;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
+import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
@@ -27,6 +28,7 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 import lombok.RequiredArgsConstructor;
 
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class UsuarioPerfilService {
 
@@ -34,6 +36,7 @@ public class UsuarioPerfilService {
             "ORGANIZACAO";
 
     private final UsuarioPerfilRepository repository;
+    private final PerfilRepository perfis;
 
     private final UsuarioOrganizacaoRepository
             usuarioOrganizacaoRepository;
@@ -154,12 +157,28 @@ public class UsuarioPerfilService {
         );
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void excluir(
             Long id
     ) {
+        efetivarExclusao(id);
+    }
+
+    @Transactional(transactionManager = "tenantTransactionManager",
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void excluirEmpresarial(Long id) {
+        efetivarExclusao(id);
+    }
+
+    private void efetivarExclusao(Long id) {
         Long idOrganizacao =
                 contextoOrganizacao.getIdOrganizacao();
+
+        protecaoAdministradorOrganizacaoService.bloquearOrganizacao(idOrganizacao);
+        Long idPerfil = repository.localizarPerfilDaAtribuicao(id, idOrganizacao, StatusEnum.ATIVO)
+                .orElseThrow(() -> new ValidacaoException("Vinculo de perfil nao encontrado ou removido."));
+        perfis.buscarPorIdEOrganizacaoEStatusParaAtualizacao(idPerfil, idOrganizacao, StatusEnum.ATIVO)
+                .orElseThrow(() -> new ValidacaoException("Perfil nao encontrado ou removido."));
 
         UsuarioPerfilModel usuarioPerfil =
                 buscarVinculoAtivo(id);

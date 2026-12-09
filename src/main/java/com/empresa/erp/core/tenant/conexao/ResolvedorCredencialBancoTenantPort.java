@@ -11,6 +11,16 @@ import java.util.Optional;
  * já validados. A versão da credencial é opaca, não secreta e fornecida pela
  * fonte confiável. Falhas não autorizam credenciais padrão nem a seleção de
  * outro tenant ou banco.</p>
+
+ * <p>Em homologação e produção, o adaptador deve obter acesso à fonte por
+ * identidade de workload e verificar a identidade do serviço remoto.
+ * A autorização deve ser consultada para a combinação exata de referência
+ * e versão, sem cache, e com prazo total finito que inclua as retentativas.
+ * A confirmação de autorização não deve ler o conteúdo do segredo.
+ * Novas conexões usam a versão vigente. Durante rotação, uma versão anterior
+ * só permanece elegível enquanto a fonte a autorizar explicitamente.
+ * A identidade do consumidor não deve possuir privilégios para publicar
+ * versões, alterar autorizações ou ler referências fora de seu escopo.</p>
  */
 public interface ResolvedorCredencialBancoTenantPort {
 

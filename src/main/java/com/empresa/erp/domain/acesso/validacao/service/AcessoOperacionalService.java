@@ -18,6 +18,7 @@ import com.empresa.erp.domain.configuracao.estabelecimento.repository.Estabeleci
 import lombok.RequiredArgsConstructor;
 
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class AcessoOperacionalService {
 

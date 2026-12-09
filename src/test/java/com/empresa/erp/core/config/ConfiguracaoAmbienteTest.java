@@ -222,22 +222,6 @@ class ConfiguracaoAmbienteTest {
         ).isEqualTo(
                 "${MAIL_PASSWORD}"
         );
-
-        assertThat(
-                properties.getProperty(
-                        "sso.audience"
-                )
-        ).isEqualTo(
-                "${AZURE_API_AUDIENCE}"
-        );
-
-        assertThat(
-                properties.getProperty(
-                        "sso.scope"
-                )
-        ).isEqualTo(
-                "${AZURE_API_SCOPE}"
-        );
     }
 
     private Properties carregarProperties(

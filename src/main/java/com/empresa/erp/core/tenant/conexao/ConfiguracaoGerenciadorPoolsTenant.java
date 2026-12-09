@@ -1,5 +1,7 @@
 package com.empresa.erp.core.tenant.conexao;
 
+import java.util.function.Supplier;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -68,6 +70,38 @@ public class ConfiguracaoGerenciadorPoolsTenant {
         return new EncerramentoGerenciadorPoolsTenant(
                 gerenciadorPoolsTenant
         );
+    }
+
+    @Bean
+    Supplier<ProvedorConexaoTenant> provedorConexaoPersistenciaTenant(
+            GerenciadorPoolsTenant gerenciador, ContextoTenant contextoTenant) {
+        return () -> new ProvedorConexaoTenant(gerenciador, contextoTenant);
+    }
+
+    @Bean
+    ObservadorSuspensaoTenant observadorSuspensaoTenant(GerenciadorPoolsTenant gerenciador) {
+        return new ObservadorSuspensaoTenant(gerenciador);
+    }
+
+    static final class ObservadorSuspensaoTenant {
+        private static final Logger LOG = LoggerFactory.getLogger(ObservadorSuspensaoTenant.class);
+        private final GerenciadorPoolsTenant gerenciador;
+
+        ObservadorSuspensaoTenant(GerenciadorPoolsTenant gerenciador) {
+            this.gerenciador = gerenciador;
+        }
+
+        @org.springframework.transaction.event.TransactionalEventListener
+        public void suspensaoConfirmada(
+                com.empresa.erp.domain.plataforma.tenant.service.SuspensaoTenantService.TenantSuspenso evento) {
+            try {
+                gerenciador.suspenderTenantLocal(evento.tenantId(), evento.revisaoCatalogo());
+                boolean concluida = gerenciador.drenagemLocalConcluida(evento.tenantId(), evento.revisaoCatalogo());
+                LOG.debug("suspensao observacao_drenagem_local={}", concluida ? "CONCLUIDA" : "PENDENTE");
+            } catch (RuntimeException falha) {
+                LOG.warn("suspensao observacao_drenagem_local=INDISPONIVEL");
+            }
+        }
     }
 
     private static final class EncerramentoGerenciadorPoolsTenant

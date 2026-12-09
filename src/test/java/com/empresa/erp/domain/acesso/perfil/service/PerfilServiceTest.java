@@ -302,7 +302,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -351,7 +351,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -385,7 +385,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 99L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -414,7 +414,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -449,7 +449,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -494,7 +494,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -538,7 +538,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO
@@ -584,7 +584,7 @@ class PerfilServiceTest {
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
-        when(repository.findByIdAndOrganizacaoIdAndStatus(
+        when(repository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(
                 2L,
                 ID_ORGANIZACAO,
                 StatusEnum.ATIVO

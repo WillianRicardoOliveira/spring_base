@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
  * operacionais do usuário destinatário.
  */
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class CompatibilidadePerfilAbrangenciaService {
 

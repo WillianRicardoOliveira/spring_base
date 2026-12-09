@@ -1,68 +1,109 @@
 package com.empresa.erp.core.tenant.contexto;
 
+import java.util.Objects;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import com.empresa.erp.core.exception.ValidacaoException;
 
 /**
- * Mantém o tenant resolvido para a requisição HTTP atual.
- *
- * <p>O componente confiável de resolução define o tenant antes do uso. Este contexto não substitui a autorização.
+ * Acesso ao tenant validado da requisição ou de uma execução interna delimitada.
+ * O contexto seleciona a persistência empresarial. Autorização e revalidação
+ * do destino continuam a cargo dos componentes responsáveis.
  */
 @Component
-@RequestScope
+@Import(ContextoTenant.EstadoRequisicao.class)
 public class ContextoTenant {
 
-    private Long idTenant;
+    private final EstadoRequisicao requisicao;
+    private final ThreadLocal<Long> tenantManutencao = new ThreadLocal<>();
+
+    @Autowired
+    ContextoTenant(EstadoRequisicao requisicao) {
+        this.requisicao = requisicao;
+    }
 
     /**
-     * Define o tenant da requisição atual uma única vez.
-     *
-     * @param idTenant - Identificador positivo do tenant.
-     * @throws ValidacaoException Se o identificador for nulo ou menor ou igual a zero.
-     * @throws IllegalStateException Se outro tenant já estiver definido.
+     * Cria um contexto independente em instâncias construídas fora do Spring.
+     */
+    public ContextoTenant() {
+        this(new EstadoRequisicao());
+    }
+
+    /**
+     * Define o tenant da requisição. A resolução repetida do mesmo ID é idempotente.
      */
     public void definir(Long idTenant) {
         validarId(idTenant);
-
-        if (this.idTenant != null
-                && !this.idTenant.equals(idTenant)) {
-            throw new IllegalStateException(
-                    "Tenant da requisicao ja definido."
-            );
+        if (tenantManutencao.get() != null) {
+            throw new IllegalStateException("A execucao de manutencao ja possui um tenant.");
         }
-
-        this.idTenant = idTenant;
+        requisicao.definir(idTenant);
     }
 
-    /**
-     * Consulta o identificador do tenant definido para a requisição atual.
-     *
-     * @return Identificador do tenant.
-     * @throws ValidacaoException Se nenhum tenant tiver sido definido.
-     */
     public Long getIdTenant() {
-        if (idTenant == null) {
-            throw new ValidacaoException(
-                    "Tenant nao informado."
-            );
+        Long idTenant = tenantManutencao.get();
+        if (idTenant != null) {
+            if (RequestContextHolder.getRequestAttributes() != null) {
+                throw new IllegalStateException("Contextos de requisicao e manutencao simultaneos.");
+            }
+            return idTenant;
         }
-
-        return idTenant;
+        return requisicao.obter();
     }
 
     /**
-     * Valida o identificador informado para o tenant.
-     *
-     * @param idTenant - Identificador do tenant.
-     * @throws ValidacaoException Se o identificador for nulo ou menor ou igual a zero.
+     * Delimita uma tarefa síncrona para um tenant selecionado pelo catálogo
+     * central. O chamador deve encerrar a leitura do catálogo antes da chamada
+     * e abrir a transação empresarial dentro da operação.
      */
-    private void validarId(Long idTenant) {
+    public void executarManutencao(Long idTenant, Runnable operacao) {
+        validarId(idTenant);
+        Objects.requireNonNull(operacao, "Operacao de manutencao obrigatoria.");
+        if (tenantManutencao.get() != null
+                || RequestContextHolder.getRequestAttributes() != null
+                || TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isSynchronizationActive()
+                || !TransactionSynchronizationManager.getResourceMap().isEmpty()) {
+            throw new IllegalStateException("A manutencao exige uma nova execucao sem contexto ou transacao.");
+        }
+
+        tenantManutencao.set(idTenant);
+        try {
+            operacao.run();
+        } finally {
+            tenantManutencao.remove();
+        }
+    }
+
+    private static void validarId(Long idTenant) {
         if (idTenant == null || idTenant <= 0L) {
-            throw new ValidacaoException(
-                    "Tenant invalido."
-            );
+            throw new ValidacaoException("Tenant invalido.");
+        }
+    }
+
+    @RequestScope
+    public static class EstadoRequisicao {
+
+        private Long idTenant;
+
+        public void definir(Long idTenant) {
+            if (this.idTenant != null && !this.idTenant.equals(idTenant)) {
+                throw new IllegalStateException("Tenant da requisicao ja definido.");
+            }
+            this.idTenant = idTenant;
+        }
+
+        public Long obter() {
+            if (idTenant == null) {
+                throw new ValidacaoException("Tenant nao informado.");
+            }
+            return idTenant;
         }
     }
 }

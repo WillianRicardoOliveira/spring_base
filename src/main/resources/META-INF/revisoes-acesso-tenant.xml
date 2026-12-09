@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <entity class="com.empresa.erp.domain.acesso.perfil.model.PerfilModel" access="FIELD">
+        <attributes>
+            <basic name="revisaoSeguranca" access="PROPERTY">
+                <column name="revisao_seguranca" nullable="false" insertable="false" updatable="false"/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel" access="FIELD">
+        <attributes>
+            <basic name="revisaoSeguranca" access="PROPERTY">
+                <column name="revisao_seguranca" nullable="false" insertable="false" updatable="false"/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel" access="FIELD">
+        <attributes>
+            <basic name="revisaoSeguranca" access="PROPERTY">
+                <column name="revisao_seguranca" nullable="false" insertable="false" updatable="false"/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="com.empresa.erp.domain.usuario.model.UsuarioModel" access="FIELD">
+        <attributes>
+            <basic name="revisaoCredencial" access="PROPERTY">
+                <column name="revisao_credencial" nullable="false" insertable="false" updatable="false"/>
+            </basic>
+        </attributes>
+    </entity>
+    <entity class="com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel" access="FIELD">
+        <attributes>
+            <basic name="revisaoSeguranca" access="PROPERTY">
+                <column name="revisao_seguranca" nullable="false" insertable="false" updatable="false"/>
+            </basic>
+        </attributes>
+    </entity>
+</entity-mappings>

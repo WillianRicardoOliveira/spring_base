@@ -23,7 +23,7 @@ public class AutoridadesPlataformaService {
     private final UsuarioPerfilPlataformaRepository
             usuarioPerfilPlataformaRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "plataformaTransactionManager", readOnly = true)
     public List<GrantedAuthority> buscar(
             Long idUsuario
     ) {

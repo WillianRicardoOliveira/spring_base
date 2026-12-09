@@ -122,6 +122,16 @@ public final class ValidadorSchemaTenant {
             String nomeBancoEsperado,
             String versaoSchemaEsperada
     ) {
+        validar(dataSource, nomeBancoEsperado, versaoSchemaEsperada, false);
+    }
+
+    /** Recebe exclusivamente a fonte de leitura segregada escolhida pelo catálogo. */
+    public String observarHistoricoValidado(DataSource dataSource, String nomeBancoEsperado, String versaoSchemaEsperada) {
+        return validar(dataSource, nomeBancoEsperado, versaoSchemaEsperada, true);
+    }
+
+    private String validar(DataSource dataSource, String nomeBancoEsperado, String versaoSchemaEsperada,
+            boolean observar) {
         try {
             if (dataSource == null) {
                 throw schemaInvalido();
@@ -146,12 +156,19 @@ public final class ValidadorSchemaTenant {
             Flyway flyway = criarFlyway(dataSource, nomeBanco.valor());
             flyway.validate();
 
-            validarVersoes(
-                    flyway.info(),
-                    versaoEsperada
-            );
-
+            var historico = flyway.info();
+            validarVersoes(historico, versaoEsperada);
+            String digestAntes = observar ? digestHistorico(historico.all(), versaoEsperada) : null;
             validarEstrutura(dataSource);
+            if (observar) {
+                flyway.validate();
+                var historicoFinal = flyway.info();
+                validarVersoes(historicoFinal, versaoEsperada);
+                if (!java.util.Objects.equals(digestAntes, digestHistorico(historicoFinal.all(), versaoEsperada))) {
+                    throw schemaInvalido();
+                }
+            }
+            return digestAntes;
         } catch (ValidacaoException excecao) {
             throw excecao;
         } catch (SQLException
@@ -188,6 +205,11 @@ public final class ValidadorSchemaTenant {
             DataSource dataSource,
             String nomeBanco
     ) {
+        return configurarFlyway(dataSource, nomeBanco).load();
+    }
+
+    private static org.flywaydb.core.api.configuration.FluentConfiguration configurarFlyway(
+            DataSource dataSource, String nomeBanco) {
         return Flyway.configure()
                 .dataSource(dataSource)
                 .locations(LOCALIZACAO_MIGRACOES)
@@ -200,8 +222,7 @@ public final class ValidadorSchemaTenant {
                 .baselineOnMigrate(false)
                 .outOfOrder(false)
                 .cleanDisabled(true)
-                .placeholderReplacement(false)
-                .load();
+                .placeholderReplacement(false);
     }
 
     private static void validarVersoes(
@@ -240,14 +261,142 @@ public final class ValidadorSchemaTenant {
         }
     }
 
+    /**
+     * Confere o histórico efetivo antes da evolução. Somente pendências versionadas
+     * no intervalo aprovado podem ser ignoradas pela validação de checksums.
+     */
+    public void validarHistoricoEvolucao(DataSource fonte, String banco, String origem, String destino) {
+        try {
+            if (fonte == null || banco == null || !new NomeBancoTenant(banco).valor().equals(banco)
+                    || origem == null || destino == null
+                    || !origem.matches("[0-9]+([._][0-9]+)*") || !destino.matches("[0-9]+([._][0-9]+)*")
+                    || origem.length() > 50 || destino.length() > 50) {
+                throw schemaInvalido();
+            }
+            MigrationVersion versaoOrigem = MigrationVersion.fromVersion(origem);
+            MigrationVersion versaoDestino = MigrationVersion.fromVersion(destino);
+            validarIdentidadeBanco(fonte, banco);
+            Flyway flyway = configurarFlyway(fonte, banco).ignoreMigrationPatterns("versioned:pending").load();
+            if (!historicoEvoluivel(flyway.info(), versaoOrigem, versaoDestino)) {
+                throw schemaInvalido();
+            }
+            flyway.validate();
+            if (!historicoEvoluivel(flyway.info(), versaoOrigem, versaoDestino)) {
+                throw schemaInvalido();
+            }
+        } catch (SQLException | FlywayException | IllegalArgumentException falha) {
+            throw schemaInvalido();
+        }
+    }
+
+    static boolean historicoEvoluivel(MigrationInfoService informacoes, MigrationVersion origem, MigrationVersion destino) {
+        var atual = informacoes.current();
+        if (origem.compareTo(destino) >= 0 || atual == null || !atual.isVersioned()
+                || atual.getState() != MigrationState.SUCCESS || !mesmaVersao(origem, atual.getVersion())) {
+            return false;
+        }
+        boolean destinoPendente = false;
+        for (MigrationInfo migracao : informacoes.all()) {
+            if (!migracao.isVersioned() || migracao.getVersion() == null) {
+                return false;
+            }
+            var versao = migracao.getVersion();
+            if (migracao.getState() == MigrationState.SUCCESS && versao.compareTo(origem) <= 0) {
+                continue;
+            }
+            if (migracao.getState() != MigrationState.PENDING || versao.compareTo(origem) <= 0
+                    || versao.compareTo(destino) > 0) {
+                return false;
+            }
+            destinoPendente |= mesmaVersao(versao, destino);
+        }
+        return destinoPendente;
+    }
+
+    static String digestHistorico(MigrationInfo[] historico, MigrationVersion destino) {
+        if (historico.length == 0 || historico.length > 4096) {
+            throw schemaInvalido();
+        }
+        MigrationInfo[] ordenado = historico.clone();
+        for (var migracao : ordenado) {
+            if (migracao.getInstalledRank() == null || migracao.getInstalledRank() <= 0
+                    || !migracao.isVersioned() || migracao.getVersion() == null
+                    || migracao.getState() != MigrationState.SUCCESS || migracao.getChecksum() == null
+                    || migracao.getScript() == null || !migracao.getScript().matches("[A-Za-z0-9_.-]{1,255}")) {
+                throw schemaInvalido();
+            }
+        }
+        Arrays.sort(ordenado, java.util.Comparator.comparingInt(MigrationInfo::getInstalledRank));
+        var canonico = new StringBuilder("dpt-flyway-historico-v1\n");
+        int posicao = 0;
+        MigrationVersion anterior = null;
+        for (var migracao : ordenado) {
+            var versao = migracao.getVersion();
+            if (migracao.getInstalledRank() != ++posicao || (anterior != null && versao.compareTo(anterior) <= 0)) {
+                throw schemaInvalido();
+            }
+            canonico.append(posicao).append('|').append(versao.getVersion()).append('|')
+                    .append(migracao.getScript()).append('|').append(migracao.getChecksum()).append("|SUCCESS\n");
+            anterior = versao;
+        }
+        if (!mesmaVersao(anterior, destino)) {
+            throw schemaInvalido();
+        }
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(canonico.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        } catch (java.security.NoSuchAlgorithmException falha) {
+            throw new IllegalStateException("SHA-256 indisponivel.", falha);
+        }
+    }
+
     private void validarEstrutura(DataSource dataSource) {
+        usarFabricaRestrita(dataSource, fabrica -> null);
+    }
+
+    /** Usa o mesmo conjunto empresarial de tipos, com DataSource explícito e transação local. */
+    public <T> T transacaoProvisionamento(DataSource fonte, java.util.function.BooleanSupplier vigente,
+            java.util.function.Function<jakarta.persistence.EntityManager, T> trabalho) {
+        validarAusenciaDePersistenceUnitManager();
+        return usarFabricaRestrita(fonte, fabrica -> {
+            try (var em = fabrica.createEntityManager()) {
+                var transacao = em.getTransaction();
+                if (!vigente.getAsBoolean()) {
+                    throw schemaInvalido();
+                }
+                transacao.begin();
+                try {
+                    T resultado = trabalho.apply(em);
+                    em.flush();
+                    if (!vigente.getAsBoolean()) {
+                        throw schemaInvalido();
+                    }
+                    transacao.commit();
+                    return resultado;
+                } catch (RuntimeException | Error falha) {
+                    try {
+                        if (transacao.isActive()) {
+                            transacao.rollback();
+                        }
+                    } catch (RuntimeException secundaria) {
+                        falha.addSuppressed(secundaria);
+                    }
+                    throw falha;
+                }
+            }
+        });
+    }
+
+    private <T> T usarFabricaRestrita(DataSource dataSource, java.util.function.Function<EntityManagerFactory, T> acao) {
         LocalContainerEntityManagerFactoryBean fabrica = null;
+        T resultado = null;
         Exception falha = null;
 
         try {
             fabrica = entityManagerFactoryBuilder
                     .dataSource(dataSource)
                     .managedTypes(TiposPersistenciaTenant.obter())
+                    .mappingResources(TiposPersistenciaTenant.MAPEAMENTO_REVISOES_ACESSO)
                     .persistenceUnit("validacao-schema-tenant")
                     .jta(false)
                     .properties(Map.of(
@@ -283,6 +432,7 @@ public final class ValidadorSchemaTenant {
                     || !entityManagerFactory.isOpen()) {
                 throw schemaInvalido();
             }
+            resultado = acao.apply(entityManagerFactory);
         } catch (Exception excecao) {
             falha = excecao;
         } finally {
@@ -303,6 +453,7 @@ public final class ValidadorSchemaTenant {
             registrarFalha("validacao-estrutural", falha);
             throw schemaInvalido();
         }
+        return resultado;
     }
 
     private static void validarPropriedadesEfetivas(

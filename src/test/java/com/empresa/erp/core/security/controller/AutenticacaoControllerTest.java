@@ -17,6 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.MediaType;
@@ -31,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.empresa.erp.core.exception.SsoAuthenticationException;
 import com.empresa.erp.core.exception.TratarErros;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.security.jwt.TokenSecurity;
@@ -40,7 +42,7 @@ import com.empresa.erp.core.security.record.RefreshTokenSecurity;
 import com.empresa.erp.core.security.record.SsoLoginSecurity;
 import com.empresa.erp.core.security.record.TokenGeradoSecurity;
 import com.empresa.erp.core.security.record.TokenJwtSecurity;
-import com.empresa.erp.core.security.service.SsoSecurity;
+import com.empresa.erp.core.security.service.AutenticacaoExternaService;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.service.UsuarioLoginTentativaService;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -53,12 +55,18 @@ class AutenticacaoControllerTest {
     private ObjectMapper objectMapper;
     private AuthenticationManager manager;
     private TokenSecurity tokenService;
-    private SsoSecurity ssoSecurity;
+    private ObjectProvider<AutenticacaoExternaService> autenticacaoExternaProvider;
+    private final AutenticacaoExternaService autenticacaoExternaService =
+            org.mockito.Mockito.mock(AutenticacaoExternaService.class);
     private UsuarioSessaoService usuarioSessaoService;
     private UsuarioLoginTentativaService
             usuarioLoginTentativaService;
 
+    private final UsuarioLoginTentativaService.Reserva reserva =
+            org.mockito.Mockito.mock(UsuarioLoginTentativaService.Reserva.class);
+
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         manager =
                 org.mockito.Mockito.mock(
@@ -70,9 +78,9 @@ class AutenticacaoControllerTest {
                         TokenSecurity.class
                 );
 
-        ssoSecurity =
+        autenticacaoExternaProvider =
                 org.mockito.Mockito.mock(
-                        SsoSecurity.class
+                        ObjectProvider.class
                 );
 
         usuarioSessaoService =
@@ -85,6 +93,7 @@ class AutenticacaoControllerTest {
                         UsuarioLoginTentativaService.class
                 );
 
+        when(usuarioLoginTentativaService.reservar("usuario@teste.com")).thenReturn(reserva);
         objectMapper = new ObjectMapper();
 
         mockMvc =
@@ -93,7 +102,7 @@ class AutenticacaoControllerTest {
                                 new AutenticacaoController(
                                         manager,
                                         tokenService,
-                                        ssoSecurity,
+                                        autenticacaoExternaProvider,
                                         usuarioSessaoService,
                                         usuarioLoginTentativaService
                                 )
@@ -157,7 +166,7 @@ class AutenticacaoControllerTest {
                 usuarioSessaoService.criarSessao(
                         usuario,
                         "jti-token",
-                        "192.168.0.10",
+                        "127.0.0.1",
                         "Postman"
                 )
         ).thenReturn("refresh-token");
@@ -193,7 +202,7 @@ class AutenticacaoControllerTest {
                 );
 
         verify(usuarioLoginTentativaService)
-                .validarLoginPermitido(
+                .reservar(
                         "usuario@teste.com"
                 );
 
@@ -205,9 +214,7 @@ class AutenticacaoControllerTest {
                 );
 
         verify(usuarioLoginTentativaService)
-                .registrarSucesso(
-                        "usuario@teste.com"
-                );
+                .confirmarSucesso(reserva);
 
         verify(tokenService)
                 .gerarTokenComJti(usuario);
@@ -216,7 +223,7 @@ class AutenticacaoControllerTest {
                 .criarSessao(
                         usuario,
                         "jti-token",
-                        "192.168.0.10",
+                        "127.0.0.1",
                         "Postman"
                 );
     }
@@ -265,7 +272,7 @@ class AutenticacaoControllerTest {
                 );
 
         verify(usuarioLoginTentativaService)
-                .validarLoginPermitido(
+                .reservar(
                         "usuario@teste.com"
                 );
 
@@ -277,14 +284,13 @@ class AutenticacaoControllerTest {
                 );
 
         verify(usuarioLoginTentativaService)
-                .registrarFalha(
-                        "usuario@teste.com"
-                );
+                .registrarCredencialInvalida(reserva);
 
+        verify(usuarioSessaoService).capturarGeracaoDeAutenticacao();
+        org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
         verifyNoInteractions(
                 tokenService,
-                usuarioSessaoService,
-                ssoSecurity
+                autenticacaoExternaProvider
         );
     }
 
@@ -307,7 +313,7 @@ class AutenticacaoControllerTest {
                 )
         )
                 .when(usuarioLoginTentativaService)
-                .validarLoginPermitido(
+                .reservar(
                         "usuario@teste.com"
                 );
 
@@ -341,15 +347,16 @@ class AutenticacaoControllerTest {
                 );
 
         verify(usuarioLoginTentativaService)
-                .validarLoginPermitido(
+                .reservar(
                         "usuario@teste.com"
                 );
 
+        verify(usuarioSessaoService).capturarGeracaoDeAutenticacao();
+        org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
         verifyNoInteractions(
                 manager,
                 tokenService,
-                usuarioSessaoService,
-                ssoSecurity
+                autenticacaoExternaProvider
         );
     }
 
@@ -410,7 +417,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioLoginTentativaService
         );
     }
@@ -450,7 +457,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioLoginTentativaService
         );
     }
@@ -483,7 +490,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
@@ -517,7 +524,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
@@ -554,7 +561,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
@@ -591,7 +598,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
@@ -628,106 +635,66 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
     }
 
     @Test
-    @DisplayName(
-            "Deve efetuar login SSO e retornar token JWT com refresh token"
-    )
-    void deveEfetuarLoginSsoERetornarTokenJwtComRefreshToken()
-            throws Exception {
-        var dados =
-                new SsoLoginSecurity("sso-token");
+    void delegaSsoSomenteAoServicoDeVinculo() throws Exception {
+        when(autenticacaoExternaProvider.getIfAvailable()).thenReturn(autenticacaoExternaService);
+        when(autenticacaoExternaService.autenticar("sso-token", "127.0.0.1", "Browser"))
+                .thenReturn(new TokenJwtSecurity("jwt-sso-token", "refresh-sso-token"));
 
-        var usuario =
-                criarUsuario(
-                        1L,
-                        "usuario@teste.com"
-                );
-
-        when(
-                ssoSecurity.autenticar(
-                        any(SsoLoginSecurity.class)
-                )
-        ).thenReturn(usuario);
-
-        when(
-                tokenService
-                        .gerarTokenComJti(usuario)
-        ).thenReturn(
-                new TokenGeradoSecurity(
-                        "jwt-sso-token",
-                        "jti-sso-token"
-                )
-        );
-
-        when(
-                usuarioSessaoService.criarSessao(
-                        usuario,
-                        "jti-sso-token",
-                        "192.168.0.20",
-                        "Browser"
-                )
-        ).thenReturn("refresh-sso-token");
-
-        mockMvc.perform(
-                post("/login/sso")
-                        .header(
-                                "X-Forwarded-For",
-                                "192.168.0.20"
-                        )
-                        .header(
-                                "User-Agent",
-                                "Browser"
-                        )
-                        .contentType(
-                                MediaType.APPLICATION_JSON
-                        )
-                        .content(
-                                objectMapper
-                                        .writeValueAsString(
-                                                dados
-                                        )
-                        )
-        )
+        enviarLoginSso()
                 .andExpect(status().isOk())
-                .andExpect(
-                        jsonPath("$.token")
-                                .value(
-                                        "jwt-sso-token"
-                                )
-                )
-                .andExpect(
-                        jsonPath("$.refreshToken")
-                                .value(
-                                        "refresh-sso-token"
-                                )
-                );
+                .andExpect(jsonPath("$.token").value("jwt-sso-token"))
+                .andExpect(jsonPath("$.refreshToken").value("refresh-sso-token"));
 
-        verify(ssoSecurity)
-                .autenticar(
-                        any(SsoLoginSecurity.class)
-                );
+        verify(autenticacaoExternaService).autenticar("sso-token", "127.0.0.1", "Browser");
+        verifyNoInteractions(manager, tokenService, usuarioSessaoService, usuarioLoginTentativaService);
+    }
 
-        verify(tokenService)
-                .gerarTokenComJti(usuario);
+    @Test
+    void rejeitaSsoQuandoServicoNaoFoiRegistrado() throws Exception {
+        when(autenticacaoExternaProvider.getIfAvailable()).thenReturn(null);
 
-        verify(usuarioSessaoService)
-                .criarSessao(
-                        usuario,
-                        "jti-sso-token",
-                        "192.168.0.20",
-                        "Browser"
-                );
+        enviarLoginSso()
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.erro").value("SSO_INVALIDO"))
+                .andExpect(jsonPath("$.mensagem").value("Autenticacao externa indisponivel."))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
-        verifyNoInteractions(
-                manager,
-                usuarioLoginTentativaService
-        );
+        verify(autenticacaoExternaProvider).getIfAvailable();
+        verifyNoInteractions(autenticacaoExternaService, manager, tokenService,
+                usuarioSessaoService, usuarioLoginTentativaService);
+    }
+
+    @Test
+    void devolveRejeicaoGenericaQuandoCredencialExternaNaoForAutorizada() throws Exception {
+        when(autenticacaoExternaProvider.getIfAvailable()).thenReturn(autenticacaoExternaService);
+        when(autenticacaoExternaService.autenticar("sso-token", "127.0.0.1", "Browser"))
+                .thenThrow(new SsoAuthenticationException("Credencial externa invalida ou nao autorizada."));
+
+        enviarLoginSso()
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.erro").value("SSO_INVALIDO"))
+                .andExpect(jsonPath("$.mensagem").value("Credencial externa invalida ou nao autorizada."))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+
+        verify(autenticacaoExternaService).autenticar("sso-token", "127.0.0.1", "Browser");
+        verifyNoInteractions(manager, tokenService, usuarioSessaoService, usuarioLoginTentativaService);
+    }
+
+    private ResultActions enviarLoginSso() throws Exception {
+        return mockMvc.perform(post("/login/sso")
+                .header("X-Forwarded-For", "192.168.0.20")
+                .header("User-Agent", "Browser")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new SsoLoginSecurity("sso-token"))));
     }
 
     @Test
@@ -758,7 +725,7 @@ class AutenticacaoControllerTest {
         verifyNoInteractions(
                 manager,
                 tokenService,
-                ssoSecurity,
+                autenticacaoExternaProvider,
                 usuarioSessaoService,
                 usuarioLoginTentativaService
         );
@@ -799,8 +766,10 @@ class AutenticacaoControllerTest {
                     .andExpect(jsonPath("$.mensagem").value("Credenciais invalidas"));
         }
 
-        verify(usuarioLoginTentativaService).registrarFalha("usuario@teste.com");
-        verifyNoInteractions(tokenService, usuarioSessaoService);
+        verify(usuarioLoginTentativaService, org.mockito.Mockito.times(2)).registrarCredencialInvalida(reserva);
+        verifyNoInteractions(tokenService);
+        verify(usuarioSessaoService, org.mockito.Mockito.times(2)).capturarGeracaoDeAutenticacao();
+        org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
     }
 
     @ParameterizedTest
@@ -832,21 +801,64 @@ class AutenticacaoControllerTest {
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andExpect(jsonPath("$.refreshToken").doesNotExist());
         if (etapa == EtapaOperacional.AUTENTICACAO) {
-            resultado.andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.mensagem").value("Falha na autenticacao"));
+            resultado.andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.mensagem").value("Autenticacao temporariamente indisponivel"));
         } else {
             resultado.andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.mensagem").value("Erro interno do servidor"));
         }
 
-        verify(usuarioLoginTentativaService, never()).registrarFalha(any());
+        verify(usuarioLoginTentativaService, never()).registrarCredencialInvalida(any());
+        if (etapa == EtapaOperacional.AUTENTICACAO) {
+            verify(usuarioLoginTentativaService).liberarReserva(reserva);
+        } else {
+            verify(usuarioLoginTentativaService).confirmarSucesso(reserva);
+            verify(usuarioLoginTentativaService, never()).liberarReserva(any());
+        }
         if (etapa == EtapaOperacional.SESSAO) {
             verify(usuarioSessaoService).criarSessao(
                     eq(usuario), eq("jti-sintetico"), nullable(String.class), nullable(String.class)
             );
         } else {
-            verifyNoInteractions(usuarioSessaoService);
+            verify(usuarioSessaoService).capturarGeracaoDeAutenticacao();
+            org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
         }
+    }
+
+    @Test
+    void resultadoInvalidoDoAutenticadorLiberaReservaSemPenalizar() throws Exception {
+        when(manager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(new UsernamePasswordAuthenticationToken("principal-incompativel", null, List.of()));
+
+        enviarLogin().andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.mensagem").value("Autenticacao temporariamente indisponivel"))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+        verify(usuarioLoginTentativaService).liberarReserva(reserva);
+        verify(usuarioLoginTentativaService, never()).registrarCredencialInvalida(any());
+        verify(usuarioLoginTentativaService, never()).confirmarSucesso(any());
+        verifyNoInteractions(tokenService);
+        verify(usuarioSessaoService).capturarGeracaoDeAutenticacao();
+        org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
+    }
+
+    @Test
+    void reservaExpiradaRecusaEmissaoMesmoComSenhaValida() throws Exception {
+        var usuario = new UsuarioModel(new UsuarioRecord("usuario@teste.com", "Senha@123"), "hash");
+        var principal = new UsuarioAutenticado(usuario, List.of());
+        when(manager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        org.mockito.Mockito.doThrow(new org.springframework.security.authentication.BadCredentialsException("Reserva expirada"))
+                .when(usuarioLoginTentativaService).confirmarSucesso(reserva);
+
+        enviarLogin().andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+        verify(usuarioLoginTentativaService).liberarReserva(reserva);
+        verify(usuarioLoginTentativaService, never()).registrarCredencialInvalida(any());
+        verifyNoInteractions(tokenService);
+        verify(usuarioSessaoService).capturarGeracaoDeAutenticacao();
+        org.mockito.Mockito.verifyNoMoreInteractions(usuarioSessaoService);
     }
 
     private ResultActions enviarLogin() throws Exception {

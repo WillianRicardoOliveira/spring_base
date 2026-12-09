@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
  * do acesso operacional do usuário.
  */
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class ValidacaoAbrangenciaService {
 

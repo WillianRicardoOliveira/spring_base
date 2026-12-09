@@ -32,6 +32,7 @@ import lombok.NoArgsConstructor;
                 )
         }
 )
+@org.hibernate.annotations.SQLRestriction("provisionamento_operacao_id IS NULL")
 @Entity(name = "ConviteOrganizacaoModel")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -47,6 +48,10 @@ public class ConviteOrganizacaoModel
             strategy = GenerationType.IDENTITY
     )
     private Long id;
+
+    @Column(name = "provisionamento_operacao_id", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    private Long provisionamentoOperacaoId;
 
     @Column(
             name = "nome_organizacao",

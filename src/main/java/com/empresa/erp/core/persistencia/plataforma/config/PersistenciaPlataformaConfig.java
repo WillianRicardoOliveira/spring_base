@@ -11,6 +11,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -27,7 +28,11 @@ import com.empresa.erp.domain.plataforma.acesso.perfilPermissao.model.PerfilPlat
 import com.empresa.erp.domain.plataforma.acesso.usuarioPerfil.model.UsuarioPerfilPlataformaModel;
 import com.empresa.erp.domain.plataforma.localizacaoBancoTenant.model.LocalizacaoBancoTenantModel;
 import com.empresa.erp.domain.plataforma.servidorBanco.model.ServidorBancoModel;
+import com.empresa.erp.domain.plataforma.tenant.model.EventoProvisionamentoTenantModel;
+import com.empresa.erp.domain.plataforma.tenant.model.TenantAtivacaoModel;
+import com.empresa.erp.domain.plataforma.tenant.model.OperacaoProvisionamentoTenantModel;
 import com.empresa.erp.domain.plataforma.tenant.model.TenantModel;
+import com.empresa.erp.domain.plataforma.tenant.service.AdocaoGuardaTenantService;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -40,6 +45,7 @@ import jakarta.persistence.EntityManagerFactory;
  * explicitamente selecionadas e seu próprio gerenciador de transações.</p>
  */
 @Configuration(proxyBeanMethods = false)
+@Import(AdocaoGuardaTenantService.class)
 @EnableJpaRepositories(
         basePackages = {
                 "com.empresa.erp.domain.plataforma.acesso",
@@ -113,6 +119,9 @@ public class PersistenciaPlataformaConfig {
                 PersistenceManagedTypes.of(
                         List.of(
                                 TenantModel.class.getName(),
+                                OperacaoProvisionamentoTenantModel.class.getName(),
+                                EventoProvisionamentoTenantModel.class.getName(),
+                                TenantAtivacaoModel.class.getName(),
                                 ServidorBancoModel.class.getName(),
                                 LocalizacaoBancoTenantModel.class.getName(),
                                 UsuarioModel.class.getName(),

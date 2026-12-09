@@ -205,7 +205,9 @@ public class ResolucaoTenantFilter extends OncePerRequestFilter {
     ) {
         return request.getHeader("Forwarded") != null
                 || request.getHeader("X-Forwarded-Host") != null
-                || request.getHeader("X-Forwarded-Port") != null;
+                || request.getHeader("X-Forwarded-Port") != null
+                || request.getHeader("X-Forwarded-Proto") != null
+                || request.getHeader("X-Forwarded-Prefix") != null;
     }
 
     private String extrairHostCanonico(

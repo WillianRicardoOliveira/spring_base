@@ -23,6 +23,7 @@ public class ProtecaoAdministradorOrganizacaoService {
 
     private final UsuarioPerfilRepository usuarioPerfilRepository;
 
+    @Transactional(transactionManager = "tenantTransactionManager", propagation = Propagation.MANDATORY)
     public void validarInativacaoUsuario(
             UsuarioOrganizacaoModel vinculo,
             Long idOrganizacao
@@ -55,7 +56,7 @@ public class ProtecaoAdministradorOrganizacaoService {
         );
     }
 
-    private void bloquearOrganizacao(Long idOrganizacao) {
+    public void bloquearOrganizacao(Long idOrganizacao) {
         organizacaoRepository
                 .buscarPorIdEStatusParaAtualizacao(
                         idOrganizacao,

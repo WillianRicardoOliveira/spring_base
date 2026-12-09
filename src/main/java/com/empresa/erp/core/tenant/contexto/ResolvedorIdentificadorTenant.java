@@ -1,7 +1,6 @@
 package com.empresa.erp.core.tenant.contexto;
 
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
-import org.springframework.stereotype.Component;
 
 import com.empresa.erp.core.exception.ValidacaoException;
 
@@ -13,7 +12,6 @@ import com.empresa.erp.core.exception.ValidacaoException;
  * comprova autenticação nem autorização. A ausência do tenant no contexto
  * impede a resolução.</p>
  */
-@Component
 public class ResolvedorIdentificadorTenant
         implements CurrentTenantIdentifierResolver<Long> {
 

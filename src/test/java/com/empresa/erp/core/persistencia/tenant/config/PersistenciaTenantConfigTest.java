@@ -1,17 +1,14 @@
 package com.empresa.erp.core.persistencia.tenant.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import javax.sql.DataSource;
 
@@ -27,7 +24,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.RuntimeBeanReference;
-import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.boot.hibernate.autoconfigure.HibernateProperties;
 import org.springframework.boot.hibernate.autoconfigure.HibernateSettings;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -39,7 +35,11 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 
 import com.empresa.erp.core.persistencia.plataforma.config.PersistenciaPlataformaConfig;
 import com.empresa.erp.core.tenant.conexao.ProvedorConexaoTenant;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.core.tenant.contexto.ResolvedorIdentificadorTenant;
+
+import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.repository.UsuarioIdentidadeExternaTenantRepository;
+import com.empresa.erp.domain.plataforma.acesso.usuarioIdentidadeExterna.repository.UsuarioIdentidadeExternaPlataformaRepository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -52,10 +52,7 @@ class PersistenciaTenantConfigTest {
     private static final String FABRICA_TENANT = "tenantEntityManagerFactory";
     private static final String TRANSACAO_TENANT = "tenantTransactionManager";
 
-    private final ProvedorConexaoTenant provedor =
-            mock(ProvedorConexaoTenant.class, CALLS_REAL_METHODS);
-    private final ResolvedorIdentificadorTenant resolvedor =
-            mock(ResolvedorIdentificadorTenant.class);
+    private final ProvedorConexaoTenant provedor = mock(ProvedorConexaoTenant.class);
 
     @Test
     void inicializaAFabricaEmpresarialSemTentarAdquirirConexoes()
@@ -63,11 +60,8 @@ class PersistenciaTenantConfigTest {
         contextoSemJdbc().run(contexto -> {
             assertThat(contexto).hasNotFailed();
             assertThat(contexto).doesNotHaveBean(DataSource.class);
-            assertThat(contexto.getBeanNamesForType(
-                    ProvedorConexaoTenant.class, true, false
-            )).hasSize(1);
-            assertThat(contexto.getBean(ProvedorConexaoTenant.class))
-                    .isSameAs(provedor);
+            assertThat(contexto).doesNotHaveBean(ProvedorConexaoTenant.class)
+                    .doesNotHaveBean(ResolvedorIdentificadorTenant.class);
 
             EntityManagerFactory fabrica =
                     contexto.getBean(FABRICA_TENANT, EntityManagerFactory.class);
@@ -95,12 +89,14 @@ class PersistenciaTenantConfigTest {
             assertThat(versao.getMajor()).isEqualTo(8);
             assertThat(versao.getMinor()).isZero();
 
+            
+            var resolvedor = hibernate.getSessionFactoryOptions().getCurrentTenantIdentifierResolver();
             assertThat(hibernate.getServiceRegistry()
                     .getService(MultiTenantConnectionProvider.class))
                     .isSameAs(provedor);
             assertThat(hibernate.getSessionFactoryOptions()
                     .getCurrentTenantIdentifierResolver())
-                    .isSameAs(resolvedor);
+                    .isInstanceOf(ResolvedorIdentificadorTenant.class);
 
             Map<String, Object> nomenclaturaBoot = new HibernateProperties()
                     .determineHibernateProperties(Map.of(), new HibernateSettings());
@@ -152,6 +148,11 @@ class PersistenciaTenantConfigTest {
                 .getAnnotation(EnableJpaRepositories.class);
 
         assertThat(empresarial.bootstrapMode()).isEqualTo(BootstrapMode.LAZY);
+        assertThat(empresarial.basePackages())
+                .contains(UsuarioIdentidadeExternaTenantRepository.class.getPackageName());
+        assertThat(central.basePackages()).anyMatch(pacote ->
+                UsuarioIdentidadeExternaPlataformaRepository.class.getPackageName().startsWith(pacote + ".")
+        );
         for (String pacote : empresarial.basePackages()) {
             assertThat(central.basePackages()).noneMatch(outro ->
                     pacote.equals(outro)
@@ -198,12 +199,16 @@ class PersistenciaTenantConfigTest {
                     "unidadeMedidaRepository",
                     "usuarioEmpresaRepository",
                     "usuarioEstabelecimentoRepository",
+                    "usuarioIdentidadeExternaTenantRepository",
                     "usuarioLoginTentativaRepository",
                     "usuarioOrganizacaoRepository",
                     "usuarioPerfilRepository",
                     "usuarioRepository",
                     "usuarioSessaoRepository"
             );
+
+            assertThat(beans.containsBeanDefinition("usuarioIdentidadeExternaPlataformaRepository"))
+                    .isFalse();
 
             for (String nome : repositorios) {
                 var definicao = beans.getBeanDefinition(nome);
@@ -227,32 +232,15 @@ class PersistenciaTenantConfigTest {
         });
     }
 
-    private ApplicationContextRunner contextoSemJdbc() throws SQLException {
-        doThrow(new AssertionError("O bootstrap tentou adquirir conexão sem tenant."))
-                .when(provedor).getAnyConnection();
-        doThrow(new AssertionError("O bootstrap tentou adquirir conexão empresarial."))
-                .when(provedor).getConnection(nullable(Long.class));
-        doThrow(new AssertionError("O bootstrap tentou adquirir conexão de leitura."))
-                .when(provedor).getReadOnlyConnection(nullable(Long.class));
-
+    private ApplicationContextRunner contextoSemJdbc() {
         return new ApplicationContextRunner()
-                .withInitializer(contexto -> contexto.addBeanFactoryPostProcessor(
-                        beans -> {
-                            var definicao = (AbstractBeanDefinition)
-                                    beans.getBeanDefinition(
-                                            ProvedorConexaoTenant.class.getName()
-                                    );
-                            definicao.setInstanceSupplier(() -> provedor);
-                        }
-                ))
-                .withBean(ResolvedorIdentificadorTenant.class, () -> resolvedor)
+                .withBean(ContextoTenant.class, ContextoTenant::new)
+                .withBean("provedorConexaoPersistenciaTenant", Supplier.class, () -> () -> provedor)
                 .withUserConfiguration(PersistenciaTenantConfig.class);
     }
 
     @AfterEach
-    void verificarAusenciaDeAquisicaoAteOFechamento() throws SQLException {
-        verify(provedor, never()).getAnyConnection();
-        verify(provedor, never()).getConnection(nullable(Long.class));
-        verify(provedor, never()).getReadOnlyConnection(nullable(Long.class));
+    void verificarAusenciaDeAquisicaoAteOFechamento() {
+        verifyNoInteractions(provedor);
     }
 }

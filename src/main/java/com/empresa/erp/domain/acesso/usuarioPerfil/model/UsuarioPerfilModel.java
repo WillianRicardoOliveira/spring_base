@@ -76,6 +76,21 @@ public class UsuarioPerfilModel extends AuditoriaModel {
     @Column(nullable = false)
     private StatusEnum status;
 
+    @jakarta.persistence.Transient
+    private Long revisaoSeguranca;
+
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT,
+            org.hibernate.generator.EventType.UPDATE})
+    public Long getRevisaoSeguranca() {
+        return revisaoSeguranca;
+    }
+
+    protected void setRevisaoSeguranca(Long revisaoSeguranca) {
+        this.revisaoSeguranca = revisaoSeguranca;
+    }
+
+
+
     /**
      * Preserva o comportamento organizacional das criações
      * existentes, incluindo o provisionamento do administrador.

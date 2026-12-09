@@ -2127,12 +2127,56 @@ final class GerenciadorPoolsTenant {
      *
      * @param tenantId - Identificador interno do tenant.
      */
-    private void invalidarGeracaoLocal(long tenantId, MotivoTransicao motivo) {
+    void suspenderTenantLocal(long tenantId, long revisaoSuspensao) {
+        if (revisaoSuspensao > 0) {
+            reconciliarSuspensaoLocal(tenantId, revisaoSuspensao);
+        }
+    }
+
+    /** Observação local pontual. Não confirma drenagem das demais instâncias. */
+    boolean drenagemLocalConcluida(long tenantId, long revisaoSuspensao) {
+        if (tenantId <= 0 || revisaoSuspensao <= 0
+                || repositorioCentral.revisaoDaSuspensao(tenantId) != revisaoSuspensao) {
+            return false;
+        }
+        boolean semRecursos;
+        lockEstados.lock();
+        try {
+            var estado = estadosPorTenant.get(tenantId);
+            semRecursos = (estado == null || (estado.operacoesEmAndamento == 0
+                    && estado.criacaoAtual == null && estado.geracoes.isEmpty()))
+                    && contabilidadeCapacidade.conexoesPorTenant.getOrDefault(tenantId, 0L) == 0
+                    && contabilidadeCapacidade.criacoesEmAndamento.stream()
+                            .noneMatch(criacao -> criacao.tenantId == tenantId);
+        } finally {
+            lockEstados.unlock();
+        }
+        return semRecursos && repositorioCentral.revisaoDaSuspensao(tenantId) == revisaoSuspensao;
+    }
+
+    private void reconciliarSuspensaoLocal(long tenantId, Long revisaoEsperada) {
+        Object tokenObservado;
         lockEstados.lock();
         try {
             EstadoTenant estado = estadosPorTenant.get(tenantId);
-            if (estado != null) {
-                invalidarGeracaoSobLock(estado, motivo);
+            if (encerramentoIniciado || estado == null || estado.geracoes.stream().noneMatch(geracao ->
+                    geracao.estado == EstadoPool.ATIVO || geracao.estado == EstadoPool.CANDIDATO)) {
+                return;
+            }
+            tokenObservado = estado.tokenGeracao;
+        } finally {
+            lockEstados.unlock();
+        }
+        boolean suspenso = revisaoEsperada == null ? repositorioCentral.tenantSuspenso(tenantId)
+                : repositorioCentral.revisaoDaSuspensao(tenantId) == revisaoEsperada;
+        if (!suspenso) {
+            return;
+        }
+        lockEstados.lock();
+        try {
+            EstadoTenant estado = estadosPorTenant.get(tenantId);
+            if (estado != null && estado.tokenGeracao == tokenObservado) {
+                invalidarGeracaoSobLock(estado, MotivoTransicao.SUSPENSAO);
             }
         } finally {
             lockEstados.unlock();
@@ -2417,6 +2461,9 @@ final class GerenciadorPoolsTenant {
         }
     }
 
+    private static final int CONSULTAS_SUSPENSAO_POR_CICLO = 8;
+    private long cursorSuspensao;
+
     private record AlvoManutencao(long tenantId, GeracaoPool geracao) {
     }
 
@@ -2455,6 +2502,7 @@ final class GerenciadorPoolsTenant {
             lockEstados.unlock();
         }
 
+        consultarSuspensoes(alvos);
         for (AlvoManutencao alvo : alvos) {
             try {
                 avaliarOciosidade(alvo.tenantId(), alvo.geracao());
@@ -2464,6 +2512,28 @@ final class GerenciadorPoolsTenant {
             } catch (RuntimeException falha) {
                 preservarInterrupcao(falha);
             }
+        }
+    }
+
+    private void consultarSuspensoes(List<AlvoManutencao> alvos) {
+        if (alvos.isEmpty()) {
+            cursorSuspensao = 0;
+            return;
+        }
+        var ids = alvos.stream().map(AlvoManutencao::tenantId).distinct().sorted().toList();
+        var lote = ids.stream().filter(id -> id > cursorSuspensao).limit(CONSULTAS_SUSPENSAO_POR_CICLO).toList();
+        for (long id : lote) {
+            cursorSuspensao = id;
+            try {
+                reconciliarSuspensaoLocal(id, null);
+            } catch (RuntimeException falha) {
+                // A manutenção pode reconsultar o catálogo no próximo ciclo.
+                preservarInterrupcao(falha);
+                break;
+            }
+        }
+        if (cursorSuspensao >= ids.get(ids.size() - 1)) {
+            cursorSuspensao = 0;
         }
     }
 

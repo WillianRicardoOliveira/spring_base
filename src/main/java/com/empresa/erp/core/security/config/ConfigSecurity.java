@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -109,8 +111,23 @@ public class ConfigSecurity {
                 objectMapper
         );
 
+        var credenciaisEmJson = new OrRequestMatcher(
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/login"),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/login/refresh"),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/login/logout"),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/plataforma/organizacao/convite/consulta"),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/plataforma/organizacao/convite/aceite/novo-usuario")
+        );
+
         return http
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(request -> {
+                    if (!CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)) {
+                        return false;
+                    }
+                    // Os fluxos públicos recebem dados explícitos em JSON e não leem
+                    // cookies. Requisições simples de formulário exigem proteção CSRF.
+                    return credenciaisEmJson.matches(request) && !conteudoJson(request.getContentType());
+                }))
                 .cors(Customizer.withDefaults())
                 .sessionManagement(sm ->
                         sm.sessionCreationPolicy(
@@ -197,5 +214,15 @@ public class ConfigSecurity {
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+    private static boolean conteudoJson(String tipo) {
+        if (tipo == null) {
+            return false;
+        }
+        try {
+            return MediaType.APPLICATION_JSON.includes(MediaType.parseMediaType(tipo));
+        } catch (IllegalArgumentException invalido) {
+            return false;
+        }
     }
 }

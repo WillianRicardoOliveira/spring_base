@@ -49,6 +49,8 @@ final class TiposPersistenciaTenant {
      *
      * @return os tipos JPA empresariais, sem varredura de pacotes
      */
+    static final String MAPEAMENTO_REVISOES_ACESSO = "META-INF/revisoes-acesso-tenant.xml";
+
     static PersistenceManagedTypes obter() {
         return PersistenceManagedTypes.of(
                 List.of(

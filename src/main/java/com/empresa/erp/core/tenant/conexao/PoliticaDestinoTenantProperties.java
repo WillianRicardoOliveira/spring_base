@@ -27,6 +27,14 @@ public final class PoliticaDestinoTenantProperties {
 
     private final PoliticaDestinoTenant politica;
 
+    private PoliticaDestinoTenantProperties(PoliticaDestinoTenant politica) {
+        this.politica = politica;
+    }
+
+    public static PoliticaDestinoTenantProperties somentePlataformaDesenvolvimento() {
+        return new PoliticaDestinoTenantProperties(PoliticaDestinoTenant.negarDestinosDesenvolvimento());
+    }
+
     /**
      * Cria a política usando somente os destinos fornecidos pela configuração
      * externa do processo.
@@ -36,6 +44,7 @@ public final class PoliticaDestinoTenantProperties {
      * @param destinosPorServidor - Destinos indexados pelo ID do servidor.
      * @throws ValidacaoException Se a configuração estiver ausente ou inválida.
      */
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
     public PoliticaDestinoTenantProperties(
             PoliticaDestinoTenant.Ambiente ambiente,
             Boolean loopbackAutorizado,

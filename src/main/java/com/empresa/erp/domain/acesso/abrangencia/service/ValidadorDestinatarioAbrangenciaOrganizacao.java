@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
  * Não verifica a compatibilidade das permissões do perfil.
  */
 @Service
+@org.springframework.beans.factory.annotation.Qualifier("tenantTransactionManager")
 @RequiredArgsConstructor
 public class ValidadorDestinatarioAbrangenciaOrganizacao
         implements ValidadorDestinatarioAbrangencia {

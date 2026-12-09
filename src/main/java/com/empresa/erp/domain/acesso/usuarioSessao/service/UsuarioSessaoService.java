@@ -5,14 +5,19 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.List;
 
 import java.util.Optional;
 import java.util.function.Function;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
@@ -20,6 +25,7 @@ import com.empresa.erp.core.exception.RefreshTokenException;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.security.jwt.TokenSecurity;
 import com.empresa.erp.core.security.record.TokenJwtSecurity;
+import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.model.UsuarioSessaoModel;
 import com.empresa.erp.domain.acesso.usuarioSessao.repository.UsuarioSessaoRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
@@ -27,6 +33,7 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
 
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.domain.plataforma.acesso.usuarioSessao.repository.UsuarioSessaoPlataformaRepository;
 
 import jakarta.annotation.PostConstruct;
@@ -50,6 +57,15 @@ public class UsuarioSessaoService {
     private final TransactionTemplate escritaTenant;
     private final TransactionTemplate leituraPlataforma;
     private final TransactionTemplate leituraTenant;
+
+    @Autowired
+    private ContextoTenant contextoTenant;
+
+    @Autowired(required = false)
+    private ProdutorLogoutTenant produtorLogout;
+
+    @PersistenceContext(unitName = "plataforma")
+    private EntityManager entityManagerPlataforma;
 
     @PersistenceContext(unitName = "tenant")
     private EntityManager entityManagerTenant;
@@ -114,12 +130,88 @@ public class UsuarioSessaoService {
         }
     }
 
+    public GeracaoSessao capturarGeracaoDeAutenticacao() {
+        if (contextoOrigem.getOrigem() == Origem.PLATAFORMA) {
+            return null;
+        }
+        long tenant = contextoTenant.getIdTenant();
+        Long geracao = leituraTenant.execute(status -> consultarGeracao(tenant, false));
+        if (geracao == null || geracao <= 0) {
+            throw new ValidacaoException("Emissao de sessao empresarial indisponivel.");
+        }
+        return new GeracaoSessao(tenant, geracao);
+    }
+
+    public void protegerGeracaoDeEmissao(GeracaoSessao esperada) {
+        if (contextoOrigem.getOrigem() == Origem.PLATAFORMA) {
+            if (esperada != null) {
+                throw new ValidacaoException("Origem da sessao incompativel.");
+            }
+            return;
+        }
+        long tenant = contextoTenant.getIdTenant();
+        if (esperada == null || esperada.tenant != tenant || !entityManagerTenant.isJoinedToTransaction()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new ValidacaoException("Emissao de sessao empresarial indisponivel.");
+        }
+        Long atual = consultarGeracao(tenant, true);
+        if (atual == null || atual != esperada.geracao) {
+            throw new ValidacaoException("Emissao de sessao empresarial indisponivel.");
+        }
+    }
+
+    private Long consultarGeracao(long tenant, boolean bloquear) {
+        Object valor = entityManagerTenant.createNativeQuery("""
+                SELECT geracao FROM tenant_seguranca_sessao
+                WHERE id = 1 AND tenant_id = :tenant AND emissao_bloqueada = FALSE
+                """ + (bloquear ? " FOR SHARE" : "")).setParameter("tenant", tenant).getSingleResultOrNull();
+        return valor instanceof Number numero ? numero.longValue() : null;
+    }
+
+    private void vincularGeracao(UsuarioSessaoModel sessao, GeracaoSessao geracao) {
+        entityManagerTenant.flush();
+        if (entityManagerTenant.createNativeQuery("""
+                UPDATE usuario_sessao SET geracao_seguranca = :geracao
+                WHERE id = :id AND geracao_seguranca IS NULL
+                """).setParameter("geracao", geracao.geracao).setParameter("id", sessao.getId())
+                .executeUpdate() != 1) {
+            throw new IllegalStateException("A geracao da sessao nao foi vinculada.");
+        }
+    }
+
+    private void exigirSessaoDaGeracao(UsuarioSessaoModel sessao, GeracaoSessao geracao) {
+        if (geracao != null && entityManagerTenant.createNativeQuery("""
+                SELECT id FROM usuario_sessao WHERE id = :id AND geracao_seguranca = :geracao
+                """).setParameter("id", sessao.getId()).setParameter("geracao", geracao.geracao)
+                .getSingleResultOrNull() == null) {
+            throw refreshInvalido();
+        }
+    }
+
+    public static final class GeracaoSessao {
+        private final long tenant;
+        private final long geracao;
+
+        private GeracaoSessao(long tenant, long geracao) {
+            this.tenant = tenant;
+            this.geracao = geracao;
+        }
+
+        public long numero() { return geracao; }
+    }
+
     public String criarSessao(
             UsuarioModel usuario,
             String accessTokenJti,
             String ip,
             String userAgent
     ) {
+        return criarSessao(usuario, accessTokenJti, ip, userAgent, null);
+    }
+
+    public String criarSessao(UsuarioModel usuario, String accessTokenJti, String ip, String userAgent,
+            GeracaoSessao geracao) {
+        exigirTransacaoPropria();
         String refreshToken = gerarRefreshToken();
         String refreshTokenHash = gerarHash(refreshToken);
 
@@ -133,12 +225,102 @@ public class UsuarioSessaoService {
         );
 
         return emTransacao(false, origem -> {
+            try {
+                protegerGeracaoDeEmissao(geracao);
+            } catch (ValidacaoException recusada) {
+                throw new org.springframework.security.authentication.BadCredentialsException("Credenciais invalidas");
+            }
             switch (origem) {
-                case PLATAFORMA -> sessoesPlataforma.save(sessao);
-                case TENANT -> repository.save(sessao);
+                case PLATAFORMA -> {
+                    protegerCredencialPlataforma(usuario);
+                    sessoesPlataforma.save(sessao);
+                }
+                case TENANT -> {
+                    protegerCredencialAutenticada(usuario);
+                    repository.save(sessao);
+                    vincularGeracao(sessao, geracao);
+                }
             }
             return refreshToken;
         });
+    }
+
+    private void protegerCredencialPlataforma(UsuarioModel usuario) {
+        Object senha = entityManagerPlataforma.createNativeQuery("""
+                SELECT senha FROM usuario WHERE id = :id AND status = :ativo FOR SHARE
+                """).setParameter("id", usuario.getId()).setParameter("ativo", StatusEnum.ATIVO.ordinal())
+                .getSingleResultOrNull();
+        if (!mesmaCredencial(usuario.getSenha(), senha)) {
+            throw new org.springframework.security.authentication.BadCredentialsException("Credenciais invalidas");
+        }
+    }
+
+    private static boolean mesmaCredencial(String autenticada, Object vigente) {
+        return autenticada != null && vigente instanceof String senha
+                && MessageDigest.isEqual(autenticada.getBytes(StandardCharsets.UTF_8),
+                        senha.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A credencial carregada pelo provedor de senha deve continuar vigente até o commit. */
+    private void protegerCredencialAutenticada(UsuarioModel usuario) {
+        Object[] vigente = (Object[]) entityManagerTenant.createNativeQuery("""
+                SELECT senha, revisao_credencial FROM usuario WHERE id = :id AND status = :ativo FOR SHARE
+                """).setParameter("id", usuario.getId()).setParameter("ativo", StatusEnum.ATIVO.ordinal())
+                .getSingleResultOrNull();
+        String autenticada = usuario.getSenha();
+        Long revisao = usuario.getRevisaoCredencial();
+        if (vigente == null || revisao == null || revisao <= 0 || !(vigente[1] instanceof Number atual)
+                || atual.longValue() != revisao || !mesmaCredencial(autenticada, vigente[0])) {
+            throw new org.springframework.security.authentication.BadCredentialsException("Credenciais invalidas");
+        }
+    }
+
+    /**
+     * Grava a sessão externa na transação de escrita já aberta na origem.
+     * O vínculo e o usuário devem estar gerenciados e bloqueados nessa unidade.
+     * O chamador só deve disponibilizar os tokens após o commit.
+     */
+    public String criarSessaoExterna(
+            UsuarioModel usuario,
+            UsuarioIdentidadeExternaModel vinculo,
+            String accessTokenJti,
+            String ip,
+            String userAgent
+    ) {
+        return criarSessaoExterna(usuario, vinculo, accessTokenJti, ip, userAgent, null);
+    }
+
+    public String criarSessaoExterna(UsuarioModel usuario, UsuarioIdentidadeExternaModel vinculo,
+            String accessTokenJti, String ip, String userAgent, GeracaoSessao geracao) {
+        protegerGeracaoDeEmissao(geracao);
+        Origem origem = contextoOrigem.getOrigem();
+        EntityManager entityManager = switch (origem) {
+            case PLATAFORMA -> entityManagerPlataforma;
+            case TENANT -> entityManagerTenant;
+        };
+        if (!entityManager.isJoinedToTransaction()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalTransactionStateException("A sessao externa exige transacao de escrita na origem.");
+        }
+
+        if (vinculo == null || usuario == null || !StringUtils.hasText(accessTokenJti)
+                || !entityManager.contains(vinculo) || !entityManager.contains(usuario)
+                || entityManager.getLockMode(vinculo) != LockModeType.PESSIMISTIC_WRITE
+                || entityManager.getLockMode(usuario) != LockModeType.PESSIMISTIC_WRITE
+                || !usuario.isEnabled()) {
+            throw new ValidacaoException("Identidade externa incompativel com a sessao.");
+        }
+
+        String refreshToken = gerarRefreshToken();
+        var sessao = UsuarioSessaoModel.criarComIdentidadeExterna(
+                usuario, vinculo, gerarHash(refreshToken), accessTokenJti,
+                LocalDateTime.now().plusDays(refreshTokenExpirationDays), ip, userAgent
+        );
+        entityManager.persist(sessao);
+        if (origem == Origem.TENANT) {
+            vincularGeracao(sessao, geracao);
+        }
+        return refreshToken;
     }
 
     public TokenJwtSecurity renovarSessao(String refreshToken) {
@@ -146,24 +328,105 @@ public class UsuarioSessaoService {
             throw new ValidacaoException("Refresh token obrigatorio.");
         }
 
-        return emTransacao(false, origem -> {
-            String refreshTokenHash = gerarHash(refreshToken);
-            UsuarioSessaoModel sessao = buscarSessaoParaAtualizacao(origem, refreshTokenHash)
-                    .orElseThrow(() -> new RefreshTokenException("Refresh token invalido."));
-            if (!sessao.estaAtiva()) {
-                throw new RefreshTokenException("Refresh token expirado ou revogado.");
-            }
-            var tokenGerado = tokenSecurity.gerarTokenComJti(sessao.getUsuario());
-            String novoRefreshToken = gerarRefreshToken();
-            String novoRefreshTokenHash = gerarHash(novoRefreshToken);
-            sessao.atualizarRefreshToken(
-                    novoRefreshTokenHash,
-                    tokenGerado.jti(),
-                    LocalDateTime.now().plusDays(refreshTokenExpirationDays)
-            );
-            return new TokenJwtSecurity(tokenGerado.token(), novoRefreshToken);
-        });
+        exigirTransacaoPropria();
+        var geracao = capturarGeracaoDeAutenticacao();
+        String hash = gerarHash(refreshToken);
+        Origem origem = contextoOrigem.getOrigem();
+        TransactionTemplate transacao = switch (origem) {
+            case PLATAFORMA -> escritaPlataforma;
+            case TENANT -> escritaTenant;
+        };
+        EntityManager entityManager = switch (origem) {
+            case PLATAFORMA -> entityManagerPlataforma;
+            case TENANT -> entityManagerTenant;
+        };
 
+        return transacao.execute(status -> {
+            protegerGeracaoDeEmissao(geracao);
+            Object[] ids = entityManager.createQuery("""
+                    select sessao.id, sessao.usuario.id, sessao.idVinculoExterno
+                    from UsuarioSessaoModel sessao
+                    where sessao.refreshTokenHash = :hash and sessao.status = :ativo
+                      and sessao.idVinculoExterno is not null
+                    """, Object[].class)
+                    .setParameter("hash", hash)
+                    .setParameter("ativo", StatusEnum.ATIVO)
+                    .getSingleResultOrNull();
+
+            if (ids == null) {
+                var sessao = buscarSessaoParaAtualizacao(origem, hash)
+                        .orElseThrow(UsuarioSessaoService::refreshInvalido);
+                if (sessao.getIdVinculoExterno() != null) {
+                    throw refreshInvalido();
+                }
+                exigirSessaoDaGeracao(sessao, geracao);
+                return rotacionar(sessao, sessao.getUsuario());
+            }
+
+            if (!status.isNewTransaction()) {
+                throw new IllegalTransactionStateException("A renovacao externa exige uma transacao propria.");
+            }
+
+            Long idSessao = (Long) ids[0];
+            Long idUsuario = (Long) ids[1];
+            Long idVinculo = (Long) ids[2];
+
+            var vinculo = entityManager.find(UsuarioIdentidadeExternaModel.class, idVinculo);
+            if (vinculo == null) {
+                throw refreshInvalido();
+            }
+            entityManager.refresh(vinculo, LockModeType.PESSIMISTIC_WRITE);
+            if (!vinculo.estaAtivo() || !idUsuario.equals(vinculo.getIdUsuario())) {
+                throw refreshInvalido();
+            }
+
+            var usuario = entityManager.find(UsuarioModel.class, idUsuario);
+            if (usuario == null) {
+                throw refreshInvalido();
+            }
+            entityManager.refresh(usuario, LockModeType.PESSIMISTIC_WRITE);
+            if (!usuario.isEnabled()) {
+                throw refreshInvalido();
+            }
+
+            var sessao = entityManager.find(UsuarioSessaoModel.class, idSessao);
+            if (sessao == null) {
+                throw refreshInvalido();
+            }
+            entityManager.refresh(sessao, LockModeType.PESSIMISTIC_WRITE);
+            if (!hash.equals(sessao.getRefreshTokenHash())
+                    || !idVinculo.equals(sessao.getIdVinculoExterno())
+                    || !idUsuario.equals(sessao.getUsuario().getId())) {
+                throw refreshInvalido();
+            }
+            exigirSessaoDaGeracao(sessao, geracao);
+            return rotacionar(sessao, usuario);
+        });
+    }
+
+    private TokenJwtSecurity rotacionar(UsuarioSessaoModel sessao, UsuarioModel usuario) {
+        if (!sessao.estaAtiva()) {
+            throw new RefreshTokenException("Refresh token expirado ou revogado.");
+        }
+        var acesso = tokenSecurity.gerarTokenComJti(usuario);
+        String renovacao = gerarRefreshToken();
+        sessao.atualizarRefreshToken(
+                gerarHash(renovacao),
+                acesso.jti(),
+                LocalDateTime.now().plusDays(refreshTokenExpirationDays)
+        );
+        return new TokenJwtSecurity(acesso.token(), renovacao);
+    }
+
+    private static void exigirTransacaoPropria() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalTransactionStateException("A operacao da sessao exige transacao propria.");
+        }
+    }
+
+    private static RefreshTokenException refreshInvalido() {
+        return new RefreshTokenException("Refresh token invalido.");
     }
 
     public void revogarSessoesDoUsuario(Long idUsuario, Long idUsuarioResponsavel, String motivo) {
@@ -179,6 +442,13 @@ public class UsuarioSessaoService {
             throw new ValidacaoException("Motivo da revogacao obrigatorio.");
         }
 
+        if (contextoOrigem.getOrigem() == Origem.TENANT) {
+            if (produtorLogout == null) {
+                throw new IllegalStateException("Produtor do diario de sessoes indisponivel.");
+            }
+            revogarEmLotesComDiario(idUsuario, idUsuarioResponsavel, motivo);
+            return;
+        }
         emTransacao(false, origem -> {
             var sessoes = switch (origem) {
                 case PLATAFORMA -> sessoesPlataforma.findAllByUsuario_IdAndStatus(idUsuario, StatusEnum.ATIVO);
@@ -190,17 +460,133 @@ public class UsuarioSessaoService {
 
     }
 
+    private void revogarEmLotesComDiario(long usuario, long ator, String motivo) {
+        exigirTransacaoPropria();
+        long tenant = contextoTenant.getIdTenant();
+        var autenticacao = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (autenticacao == null || !autenticacao.isAuthenticated()
+                || !(autenticacao.getPrincipal() instanceof com.empresa.erp.core.security.model.UsuarioAutenticado operador)
+                || !operador.isEnabled() || !Long.valueOf(ator).equals(operador.getId())
+                || (ator != usuario && autenticacao.getAuthorities().stream()
+                        .noneMatch(autoridade -> "ACESSO_USUARIO_EXCLUIR".equals(autoridade.getAuthority())))) {
+            throw new org.springframework.security.access.AccessDeniedException("Operador de revogacao invalido.");
+        }
+        // O maior ID ativo inicial delimita a faixa. As páginas revalidam o conjunto ativo nessa faixa.
+        Number ultimo = leituraTenant.execute(status -> (Number) entityManagerTenant.createNativeQuery("""
+                SELECT MAX(id) FROM usuario_sessao WHERE id_usuario = :usuario AND status = :ativo
+                """).setParameter("usuario", usuario).setParameter("ativo", StatusEnum.ATIVO.ordinal()).getSingleResult());
+        if (ultimo == null) {
+            return;
+        }
+        long cursor = 0;
+        while (cursor < ultimo.longValue()) {
+            long apos = cursor;
+            var pagina = leituraTenant.execute(status -> entityManagerTenant.createNativeQuery("""
+                    SELECT id, geracao_seguranca FROM usuario_sessao
+                    WHERE id_usuario = :usuario AND status = :ativo AND id > :apos AND id <= :ultimo
+                    ORDER BY id
+                    """).setParameter("usuario", usuario).setParameter("ativo", StatusEnum.ATIVO.ordinal())
+                    .setParameter("apos", apos).setParameter("ultimo", ultimo.longValue()).setMaxResults(32).getResultList());
+            if (pagina == null || pagina.isEmpty()) {
+                return;
+            }
+            for (Object linha : pagina) {
+                var campos = (Object[]) linha;
+                long id = ((Number) campos[0]).longValue();
+                if (!(campos[1] instanceof Number geracao) || geracao.longValue() <= 0) {
+                    throw new IllegalStateException("Geracao da sessao nao confirmada.");
+                }
+                var evento = produtorLogout.reservar(tenant, usuario, id, geracao.longValue(), ator);
+                String recibo = produtorLogout.recibo(evento);
+                escritaTenant.executeWithoutResult(status -> {
+                    if (contextoTenant.getIdTenant() != tenant
+                            || !Long.valueOf(geracao.longValue()).equals(consultarGeracao(tenant, true))) {
+                        throw new IllegalStateException("Revogacao de sessao requer reconciliacao.");
+                    }
+                    Number estado = (Number) entityManagerTenant.createNativeQuery("""
+                            SELECT status FROM usuario_sessao
+                            WHERE id = :id AND id_usuario = :usuario AND geracao_seguranca = :geracao
+                            FOR UPDATE
+                            """).setParameter("id", id).setParameter("usuario", usuario)
+                            .setParameter("geracao", geracao.longValue()).getSingleResultOrNull();
+                    if (estado == null) {
+                        throw new IllegalStateException("Revogacao de sessao requer reconciliacao.");
+                    }
+                    if (estado.intValue() != StatusEnum.ATIVO.ordinal()) {
+                        if (!reciboRevogacaoGravado(evento, recibo)) {
+                            throw new IllegalStateException("Revogacao de sessao requer reconciliacao.");
+                        }
+                        return;
+                    }
+                    var sessao = entityManagerTenant.find(UsuarioSessaoModel.class, id);
+                    sessao.revogar(ator, motivo);
+                    gravarReciboRevogacao(evento, recibo);
+                });
+                produtorLogout.confirmar(evento, recibo);
+                cursor = id;
+            }
+        }
+    }
+
     public void revogarSessoesExpiradas() {
         emTransacao(false, origem -> {
             var limite = LocalDateTime.now();
-            var sessoes = switch (origem) {
-                case PLATAFORMA -> sessoesPlataforma.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO);
-                case TENANT -> repository.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO);
-            };
-            sessoes.forEach(sessao -> sessao.revogar(ID_USUARIO_SISTEMA, MOTIVO_REFRESH_TOKEN_EXPIRADO));
+            switch (origem) {
+                case PLATAFORMA -> revogarSessoesExpiradasPlataforma(limite);
+                case TENANT -> repository.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO)
+                        .forEach(sessao -> sessao.revogar(ID_USUARIO_SISTEMA, MOTIVO_REFRESH_TOKEN_EXPIRADO));
+            }
             return null;
         });
+    }
 
+    /**
+     * Executa a manutenção central fora do contexto de requisição.
+     */
+    public void revogarSessoesExpiradasPlataforma() {
+        escritaPlataforma.executeWithoutResult(status ->
+                revogarSessoesExpiradasPlataforma(LocalDateTime.now()));
+    }
+
+    /**
+     * Revoga sessões expiradas de um tenant selecionado pelo catálogo central.
+     * A transação encerra antes da remoção do contexto interno.
+     */
+    public void revogarSessoesExpiradasTenant(Long idTenant) {
+        contextoTenant.executarManutencao(idTenant, () ->
+                escritaTenant.executeWithoutResult(status -> {
+                    var limite = LocalDateTime.now();
+                    revogarSessoesAindaExpiradas(
+                            entityManagerTenant,
+                            repository.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO),
+                            limite);
+                }));
+    }
+
+    private void revogarSessoesExpiradasPlataforma(LocalDateTime limite) {
+        revogarSessoesAindaExpiradas(
+                entityManagerPlataforma,
+                sessoesPlataforma.findAllByExpiraEmBeforeAndStatus(limite, StatusEnum.ATIVO),
+                limite);
+    }
+
+    private void revogarSessoesAindaExpiradas(
+            EntityManager entityManager,
+            List<UsuarioSessaoModel> candidatas,
+            LocalDateTime limite
+    ) {
+        candidatas.stream()
+                .sorted(Comparator.comparing(UsuarioSessaoModel::getId))
+                .forEach(sessao -> {
+                    // A consulta inicial seleciona candidatas. A releitura com bloqueio
+                    // observa renovações ou revogações concluídas antes da manutenção.
+                    entityManager.refresh(sessao, LockModeType.PESSIMISTIC_WRITE);
+                    if (sessao.getStatus() == StatusEnum.ATIVO
+                            && sessao.getRevogadoEm() == null
+                            && sessao.getExpiraEm().isBefore(limite)) {
+                        sessao.revogar(ID_USUARIO_SISTEMA, MOTIVO_REFRESH_TOKEN_EXPIRADO);
+                    }
+                });
     }
 
     public void revogarSessao(String refreshToken) {
@@ -208,6 +594,10 @@ public class UsuarioSessaoService {
             throw new ValidacaoException("Refresh token obrigatorio.");
         }
 
+        if (produtorLogout != null && contextoOrigem.getOrigem() == Origem.TENANT) {
+            revogarLogoutComDiario(refreshToken);
+            return;
+        }
         emTransacao(false, origem -> {
             String refreshTokenHash = gerarHash(refreshToken);
             UsuarioSessaoModel sessao = buscarSessaoParaAtualizacao(origem, refreshTokenHash)
@@ -218,6 +608,68 @@ public class UsuarioSessaoService {
 
     }
     
+    private void revogarLogoutComDiario(String refreshToken) {
+        exigirTransacaoPropria();
+        long tenant = contextoTenant.getIdTenant();
+        String hash = gerarHash(refreshToken);
+        Object[] alvo = leituraTenant.execute(status -> (Object[]) entityManagerTenant.createNativeQuery("""
+                SELECT id, id_usuario, geracao_seguranca FROM usuario_sessao
+                WHERE refresh_token_hash = :hash AND status = :ativo
+                """).setParameter("hash", hash).setParameter("ativo", StatusEnum.ATIVO.ordinal()).getSingleResultOrNull());
+        if (alvo == null || !(alvo[2] instanceof Number geracao) || geracao.longValue() <= 0) {
+            throw refreshInvalido();
+        }
+        long sessaoId = ((Number) alvo[0]).longValue();
+        long usuario = ((Number) alvo[1]).longValue();
+        var evento = produtorLogout.reservar(tenant, usuario, sessaoId, geracao.longValue());
+        String recibo = produtorLogout.recibo(evento);
+        escritaTenant.executeWithoutResult(status -> {
+            var sessao = buscarSessaoParaAtualizacao(Origem.TENANT, hash).orElseThrow(UsuarioSessaoService::refreshInvalido);
+            if (!sessao.getId().equals(sessaoId) || !sessao.getUsuario().getId().equals(usuario)
+                    || contextoTenant.getIdTenant() != tenant
+                    || entityManagerTenant.createNativeQuery("""
+                            SELECT id FROM usuario_sessao WHERE id = :id AND geracao_seguranca = :geracao
+                            """).setParameter("id", sessaoId).setParameter("geracao", geracao.longValue())
+                            .getSingleResultOrNull() == null) {
+                throw refreshInvalido();
+            }
+            sessao.revogar(usuario, "LOGOUT");
+            gravarReciboRevogacao(evento, recibo);
+        });
+        produtorLogout.confirmar(evento, recibo);
+    }
+
+    private boolean reciboRevogacaoGravado(
+            com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Evento evento, String recibo) {
+        byte[] id = java.nio.ByteBuffer.allocate(16).putLong(evento.id().getMostSignificantBits())
+                .putLong(evento.id().getLeastSignificantBits()).array();
+        byte[] observado = (byte[]) entityManagerTenant.createNativeQuery("""
+                SELECT recibo_sha256 FROM tenant_recibo_revogacao_sessao
+                WHERE evento_id = :evento AND tenant_id = :tenant AND sessao_id = :sessao
+                  AND usuario_id = :usuario AND geracao = :geracao FOR SHARE
+                """).setParameter("evento", id).setParameter("tenant", evento.tenant())
+                .setParameter("sessao", evento.relacionado()).setParameter("usuario", evento.alvo())
+                .setParameter("geracao", evento.revisao()).getSingleResultOrNull();
+        return observado != null && java.security.MessageDigest.isEqual(observado,
+                java.util.HexFormat.of().parseHex(recibo));
+    }
+
+    private void gravarReciboRevogacao(
+            com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Evento evento, String recibo) {
+        byte[] id = java.nio.ByteBuffer.allocate(16).putLong(evento.id().getMostSignificantBits())
+                .putLong(evento.id().getLeastSignificantBits()).array();
+        if (entityManagerTenant.createNativeQuery("""
+                INSERT INTO tenant_recibo_revogacao_sessao
+                    (evento_id, tenant_id, sessao_id, usuario_id, geracao, recibo_sha256)
+                VALUES (:evento, :tenant, :sessao, :usuario, :geracao, :recibo)
+                """).setParameter("evento", id).setParameter("tenant", evento.tenant())
+                .setParameter("sessao", evento.relacionado()).setParameter("usuario", evento.alvo())
+                .setParameter("geracao", evento.revisao()).setParameter("recibo", java.util.HexFormat.of().parseHex(recibo))
+                .executeUpdate() != 1) {
+            throw new IllegalStateException("Recibo empresarial de revogacao nao gravado.");
+        }
+    }
+
     public boolean accessTokenEstaAtivo(String accessTokenJti) {
         if (!StringUtils.hasText(accessTokenJti)) {
             return false;
@@ -225,7 +677,15 @@ public class UsuarioSessaoService {
 
         return emTransacao(true, origem -> switch (origem) {
             case PLATAFORMA -> sessoesPlataforma.existsByAccessTokenJtiAndStatus(accessTokenJti, StatusEnum.ATIVO);
-            case TENANT -> repository.existsByAccessTokenJtiAndStatus(accessTokenJti, StatusEnum.ATIVO);
+            case TENANT -> entityManagerTenant.createNativeQuery("""
+                    SELECT sessao.id FROM usuario_sessao sessao
+                    JOIN tenant_seguranca_sessao controle ON controle.id = 1
+                        AND controle.geracao = sessao.geracao_seguranca
+                    WHERE controle.tenant_id = :tenant AND controle.emissao_bloqueada = FALSE
+                      AND sessao.status = :ativo AND sessao.access_token_jti = :jti
+                    """).setParameter("tenant", contextoTenant.getIdTenant())
+                    .setParameter("ativo", StatusEnum.ATIVO.ordinal()).setParameter("jti", accessTokenJti)
+                    .getSingleResultOrNull() != null;
         });
     }
 

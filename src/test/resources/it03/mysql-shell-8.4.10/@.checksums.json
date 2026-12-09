@@ -1,0 +1,45 @@
+{
+    "config": {
+        "version": "1.0.0",
+        "algorithm": "bit_xor",
+        "hash": "sha256"
+    },
+    "data": {
+        "dptit03fixture": {
+            "preenchida": {
+                "columns": [
+                    "id",
+                    "valor"
+                ],
+                "indexColumns": [
+                    "id"
+                ],
+                "partitions": {
+                    "": {
+                        "-1": {
+                            "checksum": "D5CF0021E98E04DF761C1F4AF60226299EDE7D1379FF6A5A52C30D902A5376E8",
+                            "count": 1
+                        }
+                    }
+                }
+            },
+            "vazia": {
+                "columns": [
+                    "id",
+                    "valor"
+                ],
+                "indexColumns": [
+                    "id"
+                ],
+                "partitions": {
+                    "": {
+                        "-1": {
+                            "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+                            "count": 0
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

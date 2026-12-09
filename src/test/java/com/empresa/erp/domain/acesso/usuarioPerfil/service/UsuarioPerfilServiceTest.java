@@ -60,6 +60,9 @@ class UsuarioPerfilServiceTest {
     private ProtecaoAdministradorOrganizacaoService
             protecaoAdministradorOrganizacaoService;
 
+    @Mock
+    private com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository perfis;
+
     @InjectMocks
     private UsuarioPerfilService service;
 
@@ -593,6 +596,10 @@ class UsuarioPerfilServiceTest {
                         perfil
                 );
 
+        when(repository.localizarPerfilDaAtribuicao(4L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(2L));
+        when(perfis.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(perfil));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
@@ -663,6 +670,10 @@ class UsuarioPerfilServiceTest {
                         perfil
                 );
 
+        when(repository.localizarPerfilDaAtribuicao(4L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(2L));
+        when(perfis.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(perfil));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
 
