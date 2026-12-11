@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -21,12 +22,13 @@ import java.util.zip.ZipInputStream;
 
 import com.empresa.erp.core.tenant.conexao.PreflightBackupTenant.Identidade;
 import com.empresa.erp.core.tenant.conexao.PreflightBackupTenant.ReferenciaVerificada;
+import com.empresa.erp.core.tenant.conexao.RestaurarBackupTenant.Importador;
 import com.empresa.erp.domain.plataforma.tenant.service.PosseManutencaoTenantRepository.DestinoObservacaoRestauracao;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Adaptador opt-in. O processo recebe opções fixas e a senha somente pelo pipe de entrada. */
 public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShellTenant.Shell,
-        LeituraConteudoRestauradoMySql.VerificacaoNativa {
+        LeituraConteudoRestauradoMySql.VerificacaoNativa, Importador {
     private static final String CONCLUIDO = "DPT_MYSQLSH_CONCLUIDO";
     private static final int LIMITE_SAIDA = 256 * 1024;
     private static final Pattern ALERTA = Pattern.compile("(?im)\\b(warnings?|errors?|inconsisten\\w*|failed|skipp(?:ed|ing))\\b");
@@ -35,9 +37,10 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
     private final Fontes fontes;
     private final Cobertura cobertura;
     private final Processos processos;
+    private final FonteRestauracao fonteRestauracao;
 
     public AdaptadorMySqlShellTenant(Ambiente ambiente, Fontes fontes, Cobertura cobertura) {
-        this(ambiente, fontes, cobertura, comando -> {
+        this(ambiente, fontes, cobertura, (despacho, destino, pacote) -> null, comando -> {
             var processo = new ProcessBuilder(comando);
             processo.environment().keySet().removeIf(k -> k.toUpperCase(java.util.Locale.ROOT).startsWith("MYSQL"));
             Path raiz = ambiente.diretorio();
@@ -51,10 +54,142 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
     }
 
     AdaptadorMySqlShellTenant(Ambiente ambiente, Fontes fontes, Cobertura cobertura, Processos processos) {
+        this(ambiente, fontes, cobertura, (despacho, destino, pacote) -> null, processos);
+    }
+
+    public AdaptadorMySqlShellTenant(Ambiente ambiente, Fontes fontes, Cobertura cobertura,
+            FonteRestauracao fonteRestauracao) {
+        this(ambiente, fontes, cobertura, fonteRestauracao, comando -> {
+            var processo = new ProcessBuilder(comando);
+            processo.environment().keySet().removeIf(k -> k.toUpperCase(java.util.Locale.ROOT).startsWith("MYSQL"));
+            Path raiz = ambiente.diretorio();
+            if (!raiz.equals(raiz.toRealPath()) || !Files.isDirectory(raiz, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Diretorio de configuracao MySQL Shell invalido.");
+            }
+            Path configuracao = Files.createTempDirectory(raiz, "dpt-shell-config-");
+            processo.environment().put("MYSQLSH_USER_CONFIG_HOME", configuracao.toString());
+            return processo.start();
+        });
+    }
+
+    private AdaptadorMySqlShellTenant(Ambiente ambiente, Fontes fontes, Cobertura cobertura,
+            FonteRestauracao fonteRestauracao, Processos processos) {
         this.ambiente = Objects.requireNonNull(ambiente);
         this.fontes = Objects.requireNonNull(fontes);
         this.cobertura = Objects.requireNonNull(cobertura);
+        this.fonteRestauracao = Objects.requireNonNull(fonteRestauracao);
         this.processos = Objects.requireNonNull(processos);
+    }
+
+    @Override
+    public void importar(UUID despacho, Identidade destino, java.io.InputStream entrada,
+            java.util.function.BooleanSupplier vigente) throws IOException {
+        throw new IOException("Importacao generica nao autorizada neste adaptador.");
+    }
+
+    @Override
+    public void importarNativo(UUID despacho, Identidade destino, ReferenciaVerificada backup,
+            java.io.InputStream entrada, java.util.function.BooleanSupplier vigente) throws IOException {
+        if (despacho == null || destino == null || backup == null || entrada == null || vigente == null
+                || !vigente.getAsBoolean() || backup.plano() == null || !destino.equals(backup.plano().destino())
+                || !ExportarBackupMySqlShellTenant.PERFIL.equals(backup.perfilConteudo())
+                || backup.tamanho() <= 0 || !hexadecimalSha256(backup.sha256())
+                || !hexadecimalSha256(backup.conteudoSha256())) {
+            throw new IOException("Pacote ou destino de restauracao nao autorizado.");
+        }
+        var acesso = fonteRestauracao.resolver(despacho, destino, backup);
+        if (acesso == null || acesso.somenteLeitura() || acesso.leituraTls() != null
+                || !destino.equals(acesso.identidade()) || !vigente.getAsBoolean()) {
+            throw new IOException("Acesso de restauracao isolado indisponivel.");
+        }
+
+        Path raiz = Files.createTempDirectory(diretorioSeguro(), "dpt-restaurar-");
+        Path arquivoPacote = raiz.resolve("pacote.zip");
+        Path dump = raiz.resolve("dump");
+        try {
+            copiarPacoteVerificado(entrada, arquivoPacote, backup, vigente);
+            Files.createDirectory(dump);
+            try (var pacote = Files.newInputStream(arquivoPacote, LinkOption.NOFOLLOW_LINKS)) {
+                extrair(pacote, dump, vigente);
+            }
+            Path checksums = dump.resolve("@.checksums.json");
+            if (!Files.isRegularFile(checksums, LinkOption.NOFOLLOW_LINKS)
+                    || !backup.conteudoSha256().equals(sha256(checksums, ambiente.limiteExpandido(), vigente))
+                    || !vigente.getAsBoolean()) {
+                throw new IOException("Conteudo do pacote restaurado nao confere.");
+            }
+            var opcoes = new java.util.HashMap<String, Object>();
+            opcoes.put("schema", destino.banco());
+            opcoes.put("checksum", true);
+            opcoes.put("loadData", true);
+            opcoes.put("loadDdl", true);
+            opcoes.put("loadIndexes", true);
+            opcoes.put("loadUsers", false);
+            opcoes.put("updateGtidSet", "off");
+            opcoes.put("analyzeTables", "off");
+            opcoes.put("progressFile", "");
+            opcoes.put("showProgress", false);
+            opcoes.put("threads", 1);
+            opcoes.put("backgroundThreads", 1);
+            String operacao = "util.loadDump(" + json(dump.toString()) + "," + json(opcoes) + ");";
+            executar(acesso, operacao, Long.MAX_VALUE, true, vigente);
+        } finally {
+            removerArvore(raiz);
+        }
+    }
+
+    private static boolean hexadecimalSha256(String valor) {
+        return valor != null && valor.matches("[0-9a-f]{64}");
+    }
+
+    private static void copiarPacoteVerificado(java.io.InputStream entrada, Path destino,
+            ReferenciaVerificada backup, java.util.function.BooleanSupplier vigente) throws IOException {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException falha) {
+            throw new IOException("SHA-256 indisponivel.");
+        }
+        long total = 0;
+        try (var saida = Files.newOutputStream(destino, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            byte[] bloco = new byte[8192];
+            int lidos;
+            while ((lidos = entrada.read(bloco)) != -1) {
+                if (!vigente.getAsBoolean() || lidos > backup.tamanho() - total) {
+                    throw new IOException("Pacote excede o tamanho ou o prazo autorizado.");
+                }
+                total += lidos;
+                digest.update(bloco, 0, lidos);
+                saida.write(bloco, 0, lidos);
+            }
+        }
+        if (total != backup.tamanho() || !MessageDigest.isEqual(digest.digest(), HexFormat.of().parseHex(backup.sha256()))
+                || !vigente.getAsBoolean()) {
+            throw new IOException("Integridade do pacote de restauracao nao comprovada.");
+        }
+    }
+
+    private static void removerArvore(Path raiz) throws IOException {
+        if (raiz == null || !Files.exists(raiz, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        Files.walkFileTree(raiz, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path arquivo,
+                    java.nio.file.attribute.BasicFileAttributes atributos) throws IOException {
+                Files.deleteIfExists(arquivo);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult postVisitDirectory(Path pasta, IOException falha) throws IOException {
+                if (falha != null) {
+                    throw falha;
+                }
+                Files.deleteIfExists(pasta);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     @Override
@@ -141,26 +276,41 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
     }
 
     private void executar(Acesso acesso, String operacao, long prazo) throws IOException {
-        CompromissoConteudoMySql.exigirPrazo(prazo);
-        if (!ambiente.binarioSha256().equals(sha256(arquivoSeguro(ambiente.binario()), 512L * 1024 * 1024, prazo))) {
+        executar(acesso, operacao, prazo, false,
+                () -> prazo - System.nanoTime() > 0 && !Thread.currentThread().isInterrupted());
+    }
+
+    private void executar(Acesso acesso, String operacao, long prazo, boolean localInfile,
+            java.util.function.BooleanSupplier vigente) throws IOException {
+        if (prazo != Long.MAX_VALUE) {
+            CompromissoConteudoMySql.exigirPrazo(prazo);
+        }
+        exigirVigente(vigente);
+        if (!ambiente.binarioSha256().equals(sha256(arquivoSeguro(ambiente.binario()),
+                512L * 1024 * 1024, vigente))) {
             throw new IOException("Binario MySQL Shell nao autorizado.");
         }
-        confirmarVersao(prazo);
+        confirmarVersao(prazo, vigente);
         Path ca = arquivoSeguro(ambiente.ca());
-        long restante = prazo - System.nanoTime();
-        CompromissoConteudoMySql.exigirPrazo(prazo);
-        long timeout = Math.max(1L, Math.min(15L, TimeUnit.NANOSECONDS.toSeconds(restante)));
+        if (prazo != Long.MAX_VALUE) {
+            CompromissoConteudoMySql.exigirPrazo(prazo);
+        }
+        long restante = prazo == Long.MAX_VALUE ? TimeUnit.SECONDS.toNanos(15) : prazo - System.nanoTime();
+        long timeout = Math.max(1L, Math.min(15L, TimeUnit.NANOSECONDS.toSeconds(Math.max(1, restante))));
         var comando = new ArrayList<>(List.of(ambiente.binario().toString(), "--mysql", "--js",
                 "--password", "--passwords-from-stdin", "--credential-store-helper=<disabled>",
-                "--log-level=none", "--log-sql=off", "--local-infile=OFF", "--ssl-mode=VERIFY_IDENTITY",
+                "--log-level=none", "--log-sql=off", "--local-infile=" + (localInfile ? "ON" : "OFF"),
+                "--ssl-mode=VERIFY_IDENTITY",
                 "--ssl-ca=" + ca, "--connect-timeout=" + timeout, "--host=" + acesso.host(),
                 "--port=" + acesso.porta(), "--user=" + acesso.usuario(), "--schema=" + acesso.identidade().banco()));
-        String sql = "SELECT DATABASE(), @@server_uuid, CURRENT_USER(), CURRENT_ROLE()";
+        String sql = "SELECT DATABASE(), @@server_uuid, CURRENT_USER(), CURRENT_ROLE(), @@GLOBAL.local_infile";
         String script = "var ident = session.runSql(" + json(sql) + ").fetchOne();"
                 + "if (!ident || ident[0] !== " + json(acesso.identidade().banco())
                 + " || ident[1] !== " + json(acesso.identidade().instancia().toString())
                 + " || ident[2] !== " + json(acesso.contaEfetiva())
-                + " || ident[3] !== 'NONE') { throw Error('identidade'); } "
+                + " || ident[3] !== 'NONE'"
+                + (localInfile ? " || ident[4] !== 1" : "")
+                + ") { throw Error('identidade'); } "
                 + operacao + " print(" + json(CONCLUIDO) + ");";
         comando.add("--execute=" + script);
         Process processo = null;
@@ -189,18 +339,25 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
                 }
                 return true;
             });
-            entrada.get(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS);
-            if (!ativo.waitFor(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS)
-                    || ativo.exitValue() != 0) {
+            aguardar(entrada, prazo, vigente);
+            while (vigente.getAsBoolean() && dentroDoPrazo(prazo)
+                    && ativo.isAlive() && !ativo.waitFor(Math.min(TimeUnit.MILLISECONDS.toNanos(100),
+                            restante(prazo)), TimeUnit.NANOSECONDS)) {
+                // Revalida a autorização e a contenção durante toda a operação externa.
+            }
+            exigirVigente(vigente);
+            if (ativo.isAlive() || ativo.exitValue() != 0) {
                 throw new IOException("Operacao MySQL Shell nao confirmada.");
             }
-            String resposta = saida.get(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS);
-            String stderr = erros.get(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS);
+            String resposta = aguardar(saida, prazo, vigente);
+            String stderr = aguardar(erros, prazo, vigente);
             if (!stderr.isBlank() || ALERTA.matcher(resposta).find()
                     || resposta.lines().filter(CONCLUIDO::equals).count() != 1) {
                 throw new IOException("Operacao MySQL Shell nao confirmada.");
             }
-            CompromissoConteudoMySql.exigirPrazo(prazo);
+            if (prazo != Long.MAX_VALUE) {
+                CompromissoConteudoMySql.exigirPrazo(prazo);
+            }
         } catch (InterruptedException falha) {
             Thread.currentThread().interrupt();
             throw new IOException("Operacao MySQL Shell interrompida.");
@@ -214,31 +371,78 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
         }
     }
 
+    private static <T> T aguardar(FutureTask<T> tarefa, long prazo,
+            java.util.function.BooleanSupplier vigente)
+            throws InterruptedException, java.util.concurrent.ExecutionException, IOException {
+        while (vigente.getAsBoolean() && dentroDoPrazo(prazo)) {
+            try {
+                return tarefa.get(Math.min(TimeUnit.MILLISECONDS.toNanos(100),
+                        restante(prazo)), TimeUnit.NANOSECONDS);
+            } catch (java.util.concurrent.TimeoutException aguardar) {
+                // Aguarda em intervalos curtos para revalidar autorização e prazo.
+            }
+        }
+        throw new IOException("Autorizacao ou prazo da operacao encerrado.");
+    }
+
+    private static boolean dentroDoPrazo(long prazo) {
+        return prazo == Long.MAX_VALUE || prazo - System.nanoTime() > 0;
+    }
+
+    private static long restante(long prazo) {
+        return prazo == Long.MAX_VALUE ? TimeUnit.MILLISECONDS.toNanos(100)
+                : Math.max(1, prazo - System.nanoTime());
+    }
+
+    private static void exigirVigente(java.util.function.BooleanSupplier vigente) throws IOException {
+        try {
+            if (vigente == null || !vigente.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                throw new IOException("Autorizacao de restauracao encerrada.");
+            }
+        } catch (RuntimeException falha) {
+            throw new IOException("Autorizacao de restauracao indisponivel.");
+        }
+    }
+
     private void confirmarVersao(long prazo) throws IOException {
+        confirmarVersao(prazo, () -> dentroDoPrazo(prazo) && !Thread.currentThread().isInterrupted());
+    }
+
+    private void confirmarVersao(long prazo, java.util.function.BooleanSupplier vigente) throws IOException {
         Process processo = null;
         try {
-            CompromissoConteudoMySql.exigirPrazo(prazo);
+            if (prazo != Long.MAX_VALUE) {
+                CompromissoConteudoMySql.exigirPrazo(prazo);
+            }
+            exigirVigente(vigente);
             processo = processos.iniciar(List.of(ambiente.binario().toString(), "--version"));
             final Process ativo = processo;
             ativo.getOutputStream().close();
             var saida = tarefa(() -> lerSaida(ativo.getInputStream()));
             var erros = tarefa(() -> lerSaida(ativo.getErrorStream()));
-            if (!ativo.waitFor(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS)
-                    || ativo.exitValue() != 0) {
+            while (vigente.getAsBoolean() && dentroDoPrazo(prazo)
+                    && ativo.isAlive() && !ativo.waitFor(Math.min(TimeUnit.MILLISECONDS.toNanos(100),
+                            restante(prazo)), TimeUnit.NANOSECONDS)) {
+                // Revalida autorização e prazo enquanto confirma o executável.
+            }
+            exigirVigente(vigente);
+            if (ativo.isAlive() || ativo.exitValue() != 0) {
                 throw new IOException("Versao do binario nao comprovada.");
             }
-            String versao = saida.get(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS);
-            String erro = erros.get(Math.max(1, prazo - System.nanoTime()), TimeUnit.NANOSECONDS);
+            String versao = aguardar(saida, prazo, vigente);
+            String erro = aguardar(erros, prazo, vigente);
             var esperado = Pattern.compile("(?im)(?:^|[/\\\\])mysqlsh(?:\\.exe)?\\s+Ver\\s+"
                     + Pattern.quote(ambiente.versao()) + "(?:\\s|$)");
             if (!erro.isBlank() || !esperado.matcher(versao).find()) {
                 throw new IOException("Versao do binario nao autorizada.");
             }
-            CompromissoConteudoMySql.exigirPrazo(prazo);
+            if (prazo != Long.MAX_VALUE) {
+                CompromissoConteudoMySql.exigirPrazo(prazo);
+            }
         } catch (InterruptedException falha) {
             Thread.currentThread().interrupt();
             throw new IOException("Conferencia de versao interrompida.");
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException falha) {
+        } catch (java.util.concurrent.ExecutionException falha) {
             throw new IOException("Versao do binario nao comprovada.");
         } finally {
             if (processo != null && processo.isAlive()) {
@@ -267,13 +471,21 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
     }
 
     private void extrair(ReferenciaVerificada backup, Path dump, long prazo) throws IOException {
+        try (var entrada = backup.abrir()) {
+            extrair(entrada, dump, () -> prazo - System.nanoTime() > 0
+                    && !Thread.currentThread().isInterrupted());
+        }
+    }
+
+    private void extrair(java.io.InputStream origem, Path dump,
+            java.util.function.BooleanSupplier vigente) throws IOException {
         long total = 0;
         int quantidade = 0;
-        try (var pacote = new ZipInputStream(backup.abrir())) {
+        try (var pacote = new ZipInputStream(origem)) {
             java.util.zip.ZipEntry item;
             byte[] bloco = new byte[8192];
             while ((item = pacote.getNextEntry()) != null) {
-                CompromissoConteudoMySql.exigirPrazo(prazo);
+                exigirVigente(vigente);
                 String nome = item.getName();
                 if (++quantidade > 10000 || !nome.matches("[A-Za-z0-9_@%.+-]{1,255}")
                         || nome.endsWith(".") || item.isDirectory()) {
@@ -286,7 +498,7 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
                 try (var saida = Files.newOutputStream(destino, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
                     int lidos;
                     while ((lidos = pacote.read(bloco)) != -1) {
-                        CompromissoConteudoMySql.exigirPrazo(prazo);
+                        exigirVigente(vigente);
                         if (lidos > ambiente.limiteExpandido() - total) {
                             throw new IOException("Dump excede limite.");
                         }
@@ -322,6 +534,27 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
             int lidos;
             while ((lidos = entrada.read(bloco)) != -1) {
                 CompromissoConteudoMySql.exigirPrazo(prazo);
+                if (lidos > limite - total) {
+                    throw new IOException("Arquivo excede limite.");
+                }
+                total += lidos;
+                digest.update(bloco, 0, lidos);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException falha) {
+            throw new IOException("SHA-256 indisponivel.");
+        }
+    }
+
+    private static String sha256(Path caminho, long limite,
+            java.util.function.BooleanSupplier vigente) throws IOException {
+        try (var entrada = Files.newInputStream(caminho, LinkOption.NOFOLLOW_LINKS)) {
+            var digest = MessageDigest.getInstance("SHA-256");
+            byte[] bloco = new byte[8192];
+            long total = 0;
+            int lidos;
+            while ((lidos = entrada.read(bloco)) != -1) {
+                exigirVigente(vigente);
                 if (lidos > limite - total) {
                     throw new IOException("Arquivo excede limite.");
                 }
@@ -381,6 +614,12 @@ public final class AdaptadorMySqlShellTenant implements ExportarBackupMySqlShell
     public interface Fontes {
         Acesso exportacao(Identidade origem, long prazo) throws IOException;
         Verificacao verificacao(DestinoObservacaoRestauracao candidato, long prazo) throws IOException;
+    }
+
+    @FunctionalInterface
+    public interface FonteRestauracao {
+        /** Resolve somente acesso de escrita já autorizado para o candidato isolado e este despacho. */
+        Acesso resolver(UUID despacho, Identidade destino, ReferenciaVerificada pacote) throws IOException;
     }
 
     @FunctionalInterface

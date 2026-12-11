@@ -2,6 +2,7 @@ package com.empresa.erp.core.tenant.conexao;
 
 import java.util.Set;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
@@ -11,11 +12,14 @@ import com.empresa.erp.core.tenant.conexao.FonteCredenciaisTenantGerenciadasPort
 public class ConfiguracaoCredenciaisTenantGerenciadas {
 
     @Bean
+    @ConditionalOnProperty(name = "app.tenant.credenciais.fornecedor")
     ResolvedorCredencialBancoTenantPort resolvedorCredencialBancoTenantGerenciado(
             Environment ambiente, FonteCredenciaisTenantGerenciadasPort fonte) {
         String[] perfis = ambiente.getActiveProfiles();
-        if (perfis.length != 1 || !Set.of("homologacao", "prod").contains(perfis[0])) {
-            throw new IllegalStateException("A composicao gerenciada exige perfil unico homologacao ou prod.");
+        boolean volumeLocal = "volume-protegido".equals(ambiente.getProperty("app.tenant.credenciais.fornecedor"));
+        var perfisPermitidos = volumeLocal ? Set.of("dev") : Set.of("homologacao", "prod");
+        if (perfis.length != 1 || !perfisPermitidos.contains(perfis[0])) {
+            throw new IllegalStateException("A composicao de credenciais exige um perfil unico compativel com o fornecedor.");
         }
         return exigirEscopo(fonte, Escopo.RUNTIME);
     }

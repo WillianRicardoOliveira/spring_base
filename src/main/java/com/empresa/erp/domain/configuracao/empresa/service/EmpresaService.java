@@ -39,7 +39,7 @@ public class EmpresaService {
     private final UsuarioLogadoService usuarioLogadoService;
     private final ContextoOrganizacao contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public EmpresaModel cadastrar(EmpresaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
 
@@ -85,7 +85,7 @@ public class EmpresaService {
         return repository.save(empresa);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaEmpresaRecord> listar(
             Pageable paginacao,
             String filtro
@@ -112,12 +112,12 @@ public class EmpresaService {
                 .map(ListaEmpresaRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheEmpresaRecord detalhar(Long id) {
         return new DetalheEmpresaRecord(buscarEmpresaAtiva(id));
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheEmpresaRecord atualizar(AtualizaEmpresaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
 
@@ -164,7 +164,7 @@ public class EmpresaService {
         return new DetalheEmpresaRecord(empresa);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         EmpresaModel empresa = buscarEmpresaAtiva(id);
 

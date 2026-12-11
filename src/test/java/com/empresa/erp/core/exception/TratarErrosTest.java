@@ -117,14 +117,14 @@ class TratarErrosTest {
     }
 
     @Test
-    @DisplayName("Deve retornar 401 em JSON para falha de autenticacao")
-    void deveRetornar401EmJsonParaFalhaDeAutenticacao() throws Exception {
+    @DisplayName("Deve retornar 503 em JSON para indisponibilidade da autenticacao")
+    void deveRetornar503EmJsonParaAutenticacaoIndisponivel() throws Exception {
         mockMvc.perform(get("/teste/authentication"))
-                .andExpect(status().isUnauthorized())
+                .andExpect(status().isServiceUnavailable())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.status").value(401))
-                .andExpect(jsonPath("$.erro").value("NAO_AUTENTICADO"))
-                .andExpect(jsonPath("$.mensagem").value("Falha na autenticacao"));
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.erro").value("AUTENTICACAO_INDISPONIVEL"))
+                .andExpect(jsonPath("$.mensagem").value("Autenticacao temporariamente indisponivel"));
     }
 
     @Test

@@ -17,13 +17,13 @@ final class CriadorBancoEmpresarialMySql {
 
     private final PoliticaDestinoTenant politica;
     private final ConfiguradorPoolTenant.Parametros parametros;
-    private final ResolvedorCredencialBancoTenantDpapi credenciais;
+    private final ResolvedorCredencialBancoTenantPort credenciais;
     private final String referencia;
     private final String conta;
     private final Semaphore vagas;
 
     CriadorBancoEmpresarialMySql(PoliticaDestinoTenantProperties politica,
-            ConfiguradorPoolTenant.Parametros parametros, ResolvedorCredencialBancoTenantDpapi credenciais,
+            ConfiguradorPoolTenant.Parametros parametros, ResolvedorCredencialBancoTenantPort credenciais,
             String referencia, String conta, int concorrencia) {
         if (!referencia.matches("[A-Za-z0-9._-]{1,100}")
                 || !conta.matches("[A-Za-z0-9_.-]{1,32}@[A-Za-z0-9_.:%-]{1,255}")) {

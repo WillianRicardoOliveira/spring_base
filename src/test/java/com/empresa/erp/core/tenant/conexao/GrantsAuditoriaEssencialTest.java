@@ -29,11 +29,21 @@ class GrantsAuditoriaEssencialTest {
             "GRANT DELETE ON `erp_central`.* TO 'runtime'@'localhost'",
             "GRANT CREATE ON *.* TO 'runtime'@'localhost'",
             "GRANT `papel_auditoria`@`%` TO `runtime`@`localhost`",
-            "GRANT SELECT ON `erp_central`.`outra` TO 'runtime'@'localhost' WITH GRANT OPTION"})
+            "GRANT SELECT ON `erp_central`.`outra` TO 'runtime'@'localhost'",
+            "GRANT DELETE ON `erp_central`.`tenant` TO 'runtime'@'localhost'",
+            "GRANT UPDATE (`tenant_id`) ON `erp_central`.`tenant` TO 'runtime'@'localhost'"})
     void rejeitaConcessoesQueContornariamAMatriz(String extra) throws Exception {
         var linhas = new ArrayList<>(matriz());
         linhas.add(extra);
         assertFalse(conferir(linhas, GrantsProvisionamentoTenant.FluxoAuditoria.PROVISIONAMENTO, "NONE", "", CONTA));
+    }
+
+    @Test
+    void aceitaSomenteAsColunasOperacionaisAutorizadasDeTenant() throws Exception {
+        var linhas = matriz().stream().map(linha -> linha.contains("UPDATE (acesso_habilitado)")
+                ? linha.replace("UPDATE (acesso_habilitado)", "UPDATE (`acesso_habilitado`, `estado_ciclo_vida`)")
+                : linha).toList();
+        assertTrue(conferir(linhas, GrantsProvisionamentoTenant.FluxoAuditoria.REVOCACAO, "NONE", "", CONTA));
     }
 
     @Test

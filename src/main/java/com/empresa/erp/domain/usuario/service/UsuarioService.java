@@ -53,7 +53,7 @@ public class UsuarioService
     private final ContextoOrganizacao
             contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public UsuarioOrganizacaoModel cadastrar(
             UsuarioRecord dados
     ) {
@@ -82,7 +82,7 @@ public class UsuarioService
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaUsuarioRecord> listar(
             Pageable paginacao,
             String filtro,
@@ -187,7 +187,7 @@ public class UsuarioService
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheUsuarioRecord detalhar(
             Long id
     ) {

@@ -137,6 +137,11 @@ class ReconstrutorMarcadoresNegativosMySqlTest {
         when(identidade.getString(2)).thenReturn(destino.instancia().toString());
         when(identidade.getString(3)).thenReturn(conta);
         when(identidade.getString(4)).thenReturn("NONE");
+        var papeis = mock(ResultSet.class);
+        when(comando.executeQuery("SELECT CURRENT_ROLE(), @@GLOBAL.mandatory_roles")).thenReturn(papeis);
+        when(papeis.next()).thenReturn(true);
+        when(papeis.getString(1)).thenReturn("NONE");
+        when(papeis.getString(2)).thenReturn("");
         var grants = mock(ResultSet.class);
         when(comando.executeQuery(org.mockito.ArgumentMatchers.contains("SHOW GRANTS"))).thenReturn(grants);
         when(grants.next()).thenReturn(true, false);

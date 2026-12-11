@@ -8,7 +8,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
@@ -26,7 +32,20 @@ import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
+@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@ContextConfiguration(classes = PerfilPermissaoRepositoryTest.JpaH2.class)
 class PerfilPermissaoRepositoryTest {
+
+    @Configuration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {
+            PerfilPermissaoModel.class, PerfilModel.class, PermissaoModel.class, OrganizacaoModel.class
+    })
+    @EnableJpaRepositories(basePackageClasses = {
+            PerfilPermissaoRepository.class, PerfilRepository.class,
+            PermissaoRepository.class, OrganizacaoRepository.class
+    })
+    static class JpaH2 {
+    }
 
     @Autowired
     private PerfilPermissaoRepository repository;

@@ -807,6 +807,58 @@ public class PosseManutencaoTenantRepository {
     }
 
     @Transactional(transactionManager = "plataformaTransactionManager", readOnly = true, timeout = 5)
+    public DestinoExecucaoRestauracao destinoExecucaoRestauracao(UUID despacho) {
+        autorizar();
+        if (despacho == null) {
+            return null;
+        }
+        var resultados = central.createNativeQuery("""
+                SELECT o.tenant_id, o.id, o.revisao_operacao, i.geracao_posse, i.revisao_despacho,
+                       i.digest_requisicao, i.atestado_destino_sha256, l.id, s.id, s.hostname, s.porta,
+                       l.nome_banco, l.referencia_segredo, l.revisao_catalogo, s.revisao_catalogo
+                FROM tenant_manutencao_operacao o
+                JOIN tenant t ON t.id = o.tenant_id
+                JOIN tenant_guarda_operacao_administrativa g ON g.tenant_id = t.id AND g.manutencao_id = o.id
+                JOIN tenant_manutencao_intencao i ON i.operacao_id = o.id
+                JOIN localizacao_banco_tenant l ON l.id = o.localizacao_destino_id AND l.tenant_id = t.id
+                JOIN servidor_banco s ON s.id = l.servidor_banco_id
+                WHERE o.tipo = 'RECUPERACAO' AND o.etapa = 'RESTAURACAO' AND o.estado = 'RECONCILIACAO'
+                  AND i.etapa = 'RESTAURACAO' AND i.estado = 'INTENCAO' AND i.chave_despacho = :despacho
+                  AND i.revisao_despacho = o.revisao_operacao AND i.despacho_expira_em > UTC_TIMESTAMP(6)
+                  AND t.estado_ciclo_vida = 'SUSPENSO' AND t.acesso_habilitado = FALSE
+                  AND t.revisao_catalogo = o.revisao_tenant
+                  AND t.localizacao_banco_tenant_id = o.localizacao_origem_id
+                  AND l.id <> o.localizacao_origem_id AND l.estado_localizacao = 'PREPARANDO'
+                  AND l.revisao_catalogo = o.revisao_destino AND s.revisao_catalogo = o.revisao_servidor_destino
+                  AND s.estado_servidor = 'ATIVO'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM localizacao_banco_tenant outra
+                      WHERE outra.servidor_banco_id = s.id AND outra.tenant_id <> t.id
+                  )
+                """).setParameter("despacho", bytes(despacho)).setMaxResults(2).getResultList();
+        if (resultados.size() != 1) {
+            return null;
+        }
+        Object[] linha = (Object[]) resultados.get(0);
+        long tenant = ((Number) linha[0]).longValue();
+        long operacao = ((Number) linha[1]).longValue();
+        long revisao = ((Number) linha[2]).longValue();
+        String digest = HexFormat.of().formatHex((byte[]) linha[5]);
+        String atestado = HexFormat.of().formatHex((byte[]) linha[6]);
+        if (tenant <= 0 || operacao <= 0 || revisao <= 0 || !digestValido(digest) || !digestValido(atestado)
+                || linha[12] == null || ((String) linha[12]).isBlank()) {
+            return null;
+        }
+        var chave = new Chave(tenant, operacao, revisao);
+        var intencao = new IntencaoObservada(chave, despacho, ((Number) linha[3]).longValue(),
+                ((Number) linha[4]).longValue(), "RESTAURACAO", digest, atestado);
+        return new DestinoExecucaoRestauracao(intencao, ((Number) linha[7]).longValue(),
+                ((Number) linha[8]).longValue(), (String) linha[9], ((Number) linha[10]).intValue(),
+                (String) linha[11], (String) linha[12], ((Number) linha[13]).longValue(),
+                ((Number) linha[14]).longValue());
+    }
+
+    @Transactional(transactionManager = "plataformaTransactionManager", readOnly = true, timeout = 5)
     public DestinoObservacaoRestauracao destinoObservacaoRestauracao(Chave chave, UUID despacho) {
         autorizar();
         if (chave == null || despacho == null) {
@@ -843,6 +895,11 @@ public class PosseManutencaoTenantRepository {
 
     public record DestinoObservacaoRestauracao(IntencaoObservada intencao, long localizacao, long servidor,
             String host, int porta, String banco, long revisaoLocalizacao, long revisaoServidor) {
+    }
+
+    public record DestinoExecucaoRestauracao(IntencaoObservada intencao, long localizacao, long servidor,
+            String host, int porta, String banco, String referenciaSegredo,
+            long revisaoLocalizacao, long revisaoServidor) {
     }
 
     /** Observação autenticada e de prazo finito da intenção original. Não deve realizar efeitos externos. */

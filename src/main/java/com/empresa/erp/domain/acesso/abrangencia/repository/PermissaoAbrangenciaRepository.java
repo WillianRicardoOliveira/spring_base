@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.empresa.erp.domain.acesso.abrangencia.model.PermissaoAbrangenciaModel;
 import com.empresa.erp.domain.acesso.permissao.model.EscopoPermissaoEnum;
+import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
 /**
@@ -18,6 +19,22 @@ import com.empresa.erp.domain.base.model.StatusEnum;
  */
 public interface PermissaoAbrangenciaRepository
         extends Repository<PermissaoAbrangenciaModel, Long> {
+
+    @Query("""
+            SELECT permissao
+            FROM PermissaoAbrangenciaModel abrangencia
+            JOIN abrangencia.permissao permissao
+            WHERE permissao.sistema = true
+              AND permissao.escopo = :escopo
+              AND permissao.status = :status
+              AND abrangencia.tipoAbrangencia = :tipoAbrangencia
+            ORDER BY permissao.id
+            """)
+    List<PermissaoModel> listarPermissoesSistemaCompativeis(
+            @Param("escopo") EscopoPermissaoEnum escopo,
+            @Param("status") StatusEnum status,
+            @Param("tipoAbrangencia") String tipoAbrangencia
+    );
 
     @Query("""
             SELECT CASE

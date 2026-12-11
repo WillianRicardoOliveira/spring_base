@@ -37,7 +37,7 @@ public class UsuarioEmpresaService {
     private final UsuarioLogadoService usuarioLogadoService;
     private final ContextoOrganizacao contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public UsuarioEmpresaModel cadastrar(UsuarioEmpresaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
 
@@ -73,7 +73,7 @@ public class UsuarioEmpresaService {
         return repository.save(usuarioEmpresa);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaUsuarioEmpresaRecord> listar(
             Pageable paginacao,
             Long idUsuario,
@@ -115,7 +115,7 @@ public class UsuarioEmpresaService {
                 .map(ListaUsuarioEmpresaRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaEmpresaRecord> listarEmpresas(
             Pageable paginacao,
             String filtro
@@ -123,14 +123,14 @@ public class UsuarioEmpresaService {
         return empresaService.listar(paginacao, filtro);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheUsuarioEmpresaRecord detalhar(Long id) {
         return new DetalheUsuarioEmpresaRecord(
                 buscarVinculoAtivo(id)
         );
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheUsuarioEmpresaRecord atualizar(
             AtualizaUsuarioEmpresaRecord dados
     ) {
@@ -147,7 +147,7 @@ public class UsuarioEmpresaService {
         return new DetalheUsuarioEmpresaRecord(usuarioEmpresa);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         UsuarioEmpresaModel usuarioEmpresa =
                 buscarVinculoAtivo(id);

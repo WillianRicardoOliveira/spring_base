@@ -33,7 +33,7 @@ public class UsuarioEstabelecimentoService {
     private final UsuarioLogadoService usuarioLogadoService;
     private final ContextoOrganizacao contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public UsuarioEstabelecimentoModel cadastrar(
             UsuarioEstabelecimentoRecord dados
     ) {
@@ -80,7 +80,7 @@ public class UsuarioEstabelecimentoService {
         return repository.save(usuarioEstabelecimento);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaUsuarioEstabelecimentoRecord> listar(
             Pageable paginacao,
             Long idUsuarioEmpresa
@@ -109,14 +109,14 @@ public class UsuarioEstabelecimentoService {
                 .map(ListaUsuarioEstabelecimentoRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheUsuarioEstabelecimentoRecord detalhar(Long id) {
         return new DetalheUsuarioEstabelecimentoRecord(
                 buscarVinculoAtivo(id)
         );
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         UsuarioEstabelecimentoModel usuarioEstabelecimento =
                 buscarVinculoAtivo(id);

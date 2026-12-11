@@ -21,6 +21,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
+import com.empresa.erp.domain.acesso.abrangencia.record.ReferenciaAbrangencia;
+import com.empresa.erp.domain.acesso.abrangencia.repository.AtribuicaoAbrangenciaRepository;
+import com.empresa.erp.domain.acesso.abrangencia.service.CompatibilidadePerfilAbrangenciaService;
+import com.empresa.erp.domain.acesso.abrangencia.service.RegistroValidadoresDestinatarioAbrangencia;
 import com.empresa.erp.domain.acesso.administrador.service.ProtecaoAdministradorOrganizacaoService;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
 import com.empresa.erp.domain.acesso.perfil.record.PerfilRecord;
@@ -39,6 +43,8 @@ import com.empresa.erp.domain.usuario.record.UsuarioRecord;
 class UsuarioPerfilServiceTest {
 
     private static final Long ID_ORGANIZACAO = 100L;
+    private static final ReferenciaAbrangencia ABRANGENCIA =
+            new ReferenciaAbrangencia(ID_ORGANIZACAO, "ORGANIZACAO", ID_ORGANIZACAO);
 
     @Mock
     private UsuarioPerfilRepository repository;
@@ -61,7 +67,13 @@ class UsuarioPerfilServiceTest {
             protecaoAdministradorOrganizacaoService;
 
     @Mock
-    private com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository perfis;
+    private CompatibilidadePerfilAbrangenciaService compatibilidadePerfilAbrangenciaService;
+
+    @Mock
+    private AtribuicaoAbrangenciaRepository atribuicaoAbrangenciaRepository;
+
+    @Mock
+    private RegistroValidadoresDestinatarioAbrangencia registroValidadoresDestinatarioAbrangencia;
 
     @InjectMocks
     private UsuarioPerfilService service;
@@ -115,25 +127,12 @@ class UsuarioPerfilServiceTest {
                 Optional.of(usuarioOrganizacao)
         );
 
-        when(
-                perfilRepository.findByIdAndOrganizacaoIdAndStatus(
-                        2L,
-                        ID_ORGANIZACAO,
-                        StatusEnum.ATIVO
-                )
-        ).thenReturn(
-                Optional.of(perfil)
-        );
+        when(compatibilidadePerfilAbrangenciaService.validarParaAtribuicao(2L, ABRANGENCIA))
+                .thenReturn(perfil);
 
-        when(
-                repository
-                        .existsByUsuarioOrganizacaoIdAndPerfilIdAndPerfilOrganizacaoIdAndStatus(
-                                3L,
-                                2L,
-                                ID_ORGANIZACAO,
-                                StatusEnum.ATIVO
-                        )
-        ).thenReturn(false);
+        when(atribuicaoAbrangenciaRepository.existeAtribuicaoNaAbrangencia(
+                3L, 2L, ID_ORGANIZACAO, ABRANGENCIA.tipo(), ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(false);
 
         when(repository.save(any(UsuarioPerfilModel.class)))
                 .thenAnswer(invocacao -> invocacao.getArgument(0));
@@ -241,22 +240,15 @@ class UsuarioPerfilServiceTest {
                 Optional.of(usuarioOrganizacao)
         );
 
-        when(
-                perfilRepository.findByIdAndOrganizacaoIdAndStatus(
-                        2L,
-                        ID_ORGANIZACAO,
-                        StatusEnum.ATIVO
-                )
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(compatibilidadePerfilAbrangenciaService.validarParaAtribuicao(2L, ABRANGENCIA))
+                .thenThrow(new ValidacaoException("Perfil nao encontrado ou inativo."));
 
         assertThatThrownBy(
                 () -> service.cadastrar(dados)
         )
                 .isInstanceOf(ValidacaoException.class)
                 .hasMessage(
-                        "Perfil nao encontrado."
+                        "Perfil nao encontrado ou inativo."
                 );
 
         verify(repository, never())
@@ -312,32 +304,19 @@ class UsuarioPerfilServiceTest {
                 Optional.of(usuarioOrganizacao)
         );
 
-        when(
-                perfilRepository.findByIdAndOrganizacaoIdAndStatus(
-                        2L,
-                        ID_ORGANIZACAO,
-                        StatusEnum.ATIVO
-                )
-        ).thenReturn(
-                Optional.of(perfil)
-        );
+        when(compatibilidadePerfilAbrangenciaService.validarParaAtribuicao(2L, ABRANGENCIA))
+                .thenReturn(perfil);
 
-        when(
-                repository
-                        .existsByUsuarioOrganizacaoIdAndPerfilIdAndPerfilOrganizacaoIdAndStatus(
-                                3L,
-                                2L,
-                                ID_ORGANIZACAO,
-                                StatusEnum.ATIVO
-                        )
-        ).thenReturn(true);
+        when(atribuicaoAbrangenciaRepository.existeAtribuicaoNaAbrangencia(
+                3L, 2L, ID_ORGANIZACAO, ABRANGENCIA.tipo(), ID_ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(true);
 
         assertThatThrownBy(
                 () -> service.cadastrar(dados)
         )
                 .isInstanceOf(ValidacaoException.class)
                 .hasMessage(
-                        "Perfil ja vinculado ao usuario."
+                        "Perfil ja vinculado ao usuario nesta abrangencia."
                 );
 
         verify(repository, never())
@@ -598,7 +577,7 @@ class UsuarioPerfilServiceTest {
 
         when(repository.localizarPerfilDaAtribuicao(4L, ID_ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(2L));
-        when(perfis.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+        when(perfilRepository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(perfil));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);
@@ -672,7 +651,7 @@ class UsuarioPerfilServiceTest {
 
         when(repository.localizarPerfilDaAtribuicao(4L, ID_ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(2L));
-        when(perfis.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
+        when(perfilRepository.buscarPorIdEOrganizacaoEStatusParaAtualizacao(2L, ID_ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(perfil));
         when(contextoOrganizacao.getIdOrganizacao())
                 .thenReturn(ID_ORGANIZACAO);

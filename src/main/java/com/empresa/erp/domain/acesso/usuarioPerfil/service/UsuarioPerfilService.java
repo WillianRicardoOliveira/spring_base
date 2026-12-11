@@ -59,7 +59,7 @@ public class UsuarioPerfilService {
     private final RegistroValidadoresDestinatarioAbrangencia
             registroValidadoresDestinatarioAbrangencia;
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = "tenantTransactionManager", isolation = Isolation.READ_COMMITTED)
     public UsuarioPerfilModel cadastrar(
             UsuarioPerfilRecord dados
     ) {
@@ -121,7 +121,7 @@ public class UsuarioPerfilService {
         return repository.save(usuarioPerfil);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<ListaUsuarioPerfilRecord> listarPorUsuario(
             Long idUsuario
     ) {
@@ -145,7 +145,7 @@ public class UsuarioPerfilService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheUsuarioPerfilRecord detalhar(
             Long id
     ) {
@@ -157,7 +157,7 @@ public class UsuarioPerfilService {
         );
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = "tenantTransactionManager", isolation = Isolation.READ_COMMITTED)
     public void excluir(
             Long id
     ) {

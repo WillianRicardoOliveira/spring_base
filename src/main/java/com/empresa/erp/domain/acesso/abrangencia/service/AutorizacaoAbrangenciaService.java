@@ -43,7 +43,7 @@ public class AutorizacaoAbrangenciaService {
     private final ConcessaoAbrangenciaRepository
             concessaoAbrangenciaRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public void exigirPermissao(
             String chavePermissao,
             ReferenciaAbrangencia recurso

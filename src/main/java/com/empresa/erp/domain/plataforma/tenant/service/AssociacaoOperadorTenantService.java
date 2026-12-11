@@ -62,7 +62,7 @@ public class AssociacaoOperadorTenantService {
                 """).setParameter("perfil", perfil).getResultList();
         if (permissoes.size() != 1 || !(permissoes.get(0) instanceof Object[] p)
                 || !java.util.Set.of("PLATAFORMA_TENANT_PROVISIONAR", "PLATAFORMA_TENANT_RECONCILIAR",
-                        "PLATAFORMA_TENANT_ATIVAR").contains(p[0])
+                        "PLATAFORMA_TENANT_ATIVAR", "PLATAFORMA_TENANT_LISTAR").contains(p[0])
                 || ((Number) p[1]).intValue() != 0 || !Boolean.TRUE.equals(p[2]) || !"PLATAFORMA".equals(p[3])
                 || ((Number) p[4]).intValue() != 0 || p[5] == null) {
             return Resultado.INELEGIVEL;

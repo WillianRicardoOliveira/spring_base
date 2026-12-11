@@ -43,7 +43,7 @@ public class PerfilService {
     private final ContextoOrganizacao
             contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public PerfilModel cadastrar(
             PerfilRecord dados
     ) {
@@ -84,7 +84,7 @@ public class PerfilService {
         return repository.save(perfil);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaPerfilRecord> listar(
             Pageable paginacao,
             String filtro
@@ -112,7 +112,7 @@ public class PerfilService {
                 .map(ListaPerfilRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalhePerfilRecord detalhar(
             Long id
     ) {
@@ -122,7 +122,7 @@ public class PerfilService {
         return new DetalhePerfilRecord(perfil);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalhePerfilRecord atualizar(
             AtualizaPerfilRecord dados
     ) {
@@ -163,7 +163,7 @@ public class PerfilService {
         return new DetalhePerfilRecord(perfil);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(
             Long id
     ) {

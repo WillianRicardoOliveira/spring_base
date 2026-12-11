@@ -33,6 +33,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -192,6 +193,14 @@ public class ProdutoController {
     @PreAuthorize("hasAuthority('CADASTRO_PRODUTO_EDITAR')")
     public ResponseEntity<DetalheProdutoRecord> atualizar(@RequestBody @Valid AtualizaProdutoRecord dados) {
         return ResponseEntity.ok(service.atualizar(dados));
+    }
+
+    @Operation(summary = "Habilita o controle de estoque do produto")
+    @PutMapping("/{id}/estoque/habilitacao")
+    @PreAuthorize("hasAuthority('CADASTRO_PRODUTO_EDITAR')")
+    public ResponseEntity<Void> habilitarEstoque(@PathVariable @Positive Long id) {
+        service.habilitarEstoque(id);
+        return ResponseEntity.noContent().build();
     }
 
     /**

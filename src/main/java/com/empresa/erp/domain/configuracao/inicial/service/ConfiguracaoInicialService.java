@@ -21,7 +21,7 @@ public class ConfiguracaoInicialService {
     private final ContextoOrganizacao
             contextoOrganizacao;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public EstadoConfiguracaoInicialRecord
             consultar() {
 

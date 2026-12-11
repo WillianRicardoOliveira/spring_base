@@ -27,6 +27,7 @@ import com.empresa.erp.domain.configuracao.pais.model.PaisModel;
 import com.empresa.erp.domain.configuracao.paisTipoDocumentoFiscal.model.PaisTipoDocumentoFiscalId;
 import com.empresa.erp.domain.configuracao.paisTipoDocumentoFiscal.model.PaisTipoDocumentoFiscalModel;
 import com.empresa.erp.domain.configuracao.tipoDocumentoFiscal.model.TipoDocumentoFiscalModel;
+import com.empresa.erp.domain.estoque.model.MovimentoEstoqueModel;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.plataforma.organizacao.convite.model.ConviteOrganizacaoModel;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -60,6 +61,7 @@ final class TiposPersistenciaTenant {
                         EmpresaModel.class.getName(),
                         EstabelecimentoModel.class.getName(),
                         MarcaModel.class.getName(),
+                        MovimentoEstoqueModel.class.getName(),
                         OrganizacaoModel.class.getName(),
                         PaisModel.class.getName(),
                         PaisTipoDocumentoFiscalId.class.getName(),

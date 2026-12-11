@@ -26,7 +26,7 @@ CREATE TABLE tenant_provisionamento_evento (
     CONSTRAINT fk_tpe_operacao FOREIGN KEY (operacao_id)
         REFERENCES tenant_provisionamento_operacao (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_tpe_ator_usuario FOREIGN KEY (ator_usuario_id)
-        REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        REFERENCES usuario (id),
 
     CONSTRAINT ck_tpe_ator CHECK (
         (CAST(tipo_ator AS BINARY) = 'USUARIO' AND ator_usuario_id IS NOT NULL
@@ -69,7 +69,7 @@ CREATE TABLE tenant_provisionamento_evento (
             ))
     ),
     CONSTRAINT ck_tpe_transicao CHECK (
-        CASE CAST(tipo_evento AS BINARY)
+        (CASE CAST(tipo_evento AS BINARY)
             WHEN 'ADMITIDA' THEN tipo_ator = 'USUARIO' AND geracao_execucao = 0
                 AND executor_id IS NULL AND estado_posterior = 'PENDENTE'
                 AND etapa_posterior = 'CRIAR_BANCO' AND resultado = 'REGISTRADO'
@@ -121,6 +121,6 @@ CREATE TABLE tenant_provisionamento_evento (
                 AND estado_anterior IN ('PENDENTE', 'AGUARDANDO_ACEITE', 'REQUER_RECONCILIACAO')
                 AND estado_posterior = 'CANCELADA' AND etapa_anterior = etapa_posterior AND resultado = 'CONFIRMADO'
             ELSE FALSE
-        END
+        END) = TRUE
     )
 ) ENGINE = InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

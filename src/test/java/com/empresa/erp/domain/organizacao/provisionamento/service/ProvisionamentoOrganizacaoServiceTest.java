@@ -28,7 +28,6 @@ import com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel;
 import com.empresa.erp.domain.acesso.perfilPermissao.repository.PerfilPermissaoRepository;
 import com.empresa.erp.domain.acesso.permissao.model.EscopoPermissaoEnum;
 import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
-import com.empresa.erp.domain.acesso.permissao.repository.PermissaoRepository;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
@@ -53,9 +52,6 @@ class ProvisionamentoOrganizacaoServiceTest {
 
     @Mock
     private PerfilRepository perfilRepository;
-
-    @Mock
-    private PermissaoRepository permissaoRepository;
 
     @Mock
     private PerfilPermissaoRepository perfilPermissaoRepository;
@@ -201,10 +197,11 @@ class ProvisionamentoOrganizacaoServiceTest {
         assertThat(usuarioPerfil.getIdAlvoAbrangencia())
                 .isEqualTo(ID_ORGANIZACAO);
 
-        verify(permissaoRepository)
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        verify(permissaoAbrangenciaRepository)
+                .listarPermissoesSistemaCompativeis(
                         EscopoPermissaoEnum.ORGANIZACAO,
-                        StatusEnum.ATIVO
+                        StatusEnum.ATIVO,
+                        "ORGANIZACAO"
                 );
     }
 
@@ -275,8 +272,7 @@ class ProvisionamentoOrganizacaoServiceTest {
                 usuarioOrganizacaoRepository,
                 perfilRepository,
                 perfilPermissaoRepository,
-                usuarioPerfilRepository,
-                permissaoAbrangenciaRepository
+                usuarioPerfilRepository
         );
     }
 
@@ -327,10 +323,11 @@ class ProvisionamentoOrganizacaoServiceTest {
     private void configurarPermissoes(
             List<PermissaoModel> permissoes
     ) {
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        when(permissaoAbrangenciaRepository
+                .listarPermissoesSistemaCompativeis(
                         EscopoPermissaoEnum.ORGANIZACAO,
-                        StatusEnum.ATIVO
+                        StatusEnum.ATIVO,
+                        "ORGANIZACAO"
                 )
         ).thenReturn(permissoes);
     }
@@ -403,7 +400,6 @@ class ProvisionamentoOrganizacaoServiceTest {
                 organizacaoRepository,
                 usuarioOrganizacaoRepository,
                 perfilRepository,
-                permissaoRepository,
                 perfilPermissaoRepository,
                 usuarioPerfilRepository,
                 permissaoAbrangenciaRepository
@@ -424,7 +420,6 @@ class ProvisionamentoOrganizacaoServiceTest {
 
     private void verificarNenhumaPersistencia() {
         verifyNoInteractions(
-                permissaoRepository,
                 organizacaoRepository,
                 usuarioOrganizacaoRepository,
                 perfilRepository,

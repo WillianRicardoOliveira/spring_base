@@ -40,7 +40,7 @@ public class CompatibilidadePermissaoAbrangenciaService {
     private final PermissaoAbrangenciaRepository
             permissaoAbrangenciaRepository;
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = "tenantTransactionManager", propagation = Propagation.MANDATORY)
     public void validarParaVinculo(
             Long idPerfil,
             PermissaoModel permissao

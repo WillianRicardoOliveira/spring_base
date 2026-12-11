@@ -6,6 +6,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
@@ -19,7 +25,17 @@ import jakarta.persistence.EntityManager;
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
+@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@ContextConfiguration(classes = PaisTipoDocumentoFiscalRepositoryTest.JpaH2.class)
 class PaisTipoDocumentoFiscalRepositoryTest {
+
+    @Configuration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {
+            PaisTipoDocumentoFiscalModel.class, PaisModel.class, TipoDocumentoFiscalModel.class
+    })
+    @EnableJpaRepositories(basePackageClasses = PaisTipoDocumentoFiscalRepository.class)
+    static class JpaH2 {
+    }
 
     @Autowired
     private PaisTipoDocumentoFiscalRepository repository;

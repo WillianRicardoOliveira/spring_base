@@ -1,5 +1,6 @@
 package com.empresa.erp.domain.plataforma.tenant.provisionamento;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -7,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -22,9 +24,15 @@ public class ConfiguracaoAcionamentoProvisionamentoTenant {
     static final String PREFIXO = "app.tenant.provisionamento.acionamento";
 
     @Bean
+    @Lazy(false)
     Acionamento acionamentoProvisionamento(CoordenadorProvisionamentoTenant coordenador,
             RecuperacaoProvisionamentoTenant recuperacao, Environment ambiente,
+            List<EfeitosExternosProvisionamentoTenantPort> adaptadores,
             @org.springframework.beans.factory.annotation.Qualifier("plataformaDataSource") javax.sql.DataSource central) {
+        if (adaptadores.size() != 1) {
+            throw new IllegalStateException(
+                    "O provisionamento habilitado exige exatamente um adaptador de efeitos externos.");
+        }
         int lote = inteiro(ambiente, "lote");
         int recuperacaoPorFila = inteiro(ambiente, "recuperacao-por-fila");
         if (lote < 1 || lote > 128 || recuperacaoPorFila < 1 || recuperacaoPorFila > 128) {

@@ -6,12 +6,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Limit;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.service.UsuarioLoginTentativaService;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
@@ -28,6 +30,12 @@ class UsuarioSessaoSchedulerTest {
     private LocalizacaoBancoTenantPlataformaRepository catalogo;
     @InjectMocks
     private UsuarioSessaoScheduler scheduler;
+
+    @BeforeEach
+    void injetarDependenciasDeCampo() {
+        ReflectionTestUtils.setField(scheduler, "usuarioLoginTentativaService", reservas);
+        ReflectionTestUtils.setField(scheduler, "catalogo", catalogo);
+    }
 
     @Test
     void executaManutencaoCentralEContinuaAposFalhaIndividual() {

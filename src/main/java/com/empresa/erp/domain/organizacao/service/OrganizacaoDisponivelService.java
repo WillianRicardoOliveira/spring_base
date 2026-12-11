@@ -22,7 +22,7 @@ public class OrganizacaoDisponivelService {
     private final UsuarioLogadoService
             usuarioLogadoService;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<OrganizacaoDisponivelRecord> listar() {
         Long idUsuario = usuarioLogadoService.getId();
 

@@ -2,9 +2,12 @@ package com.empresa.erp.domain.plataforma.tenant.repository;
 
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.tenant.estado.EstadoCicloVidaTenant;
 import com.empresa.erp.domain.plataforma.tenant.model.TenantModel;
@@ -15,6 +18,10 @@ import com.empresa.erp.domain.plataforma.tenant.model.TenantModel;
  * <p>O resultado exige acesso habilitado, estado de ciclo de vida informado e localização referenciada. Não substitui a validação completa da localização, do servidor, do schema, da autenticação ou da autorização.</p>
  */
 public interface TenantPlataformaRepository extends Repository<TenantModel, Long> {
+
+    /** Lista tenants do catalogo, incluindo os que ainda nao estao aptos ao roteamento. */
+    @Transactional(transactionManager = "plataformaTransactionManager", readOnly = true)
+    Page<TenantModel> findBySubdominioContainingIgnoreCase(String subdominio, Pageable paginacao);
 
     /**
      * Localiza um tenant pelo subdomínio canônico e pelos critérios de elegibilidade informados.

@@ -271,6 +271,61 @@ public class ConfiguracaoAdocaoBancoTenantDev {
         }
     }
 
+    @RestController
+    @Profile("dev")
+    @ConditionalOnProperty(name = {"app.tenant.adocao-dev.habilitada",
+            "app.tenant.adocao-dev.checkpoints-habilitados"}, havingValue = "true")
+    public static class ComandoCheckpointAdocao {
+        private final CadastroInicial cadastro;
+        private final OperacaoProvisionamentoTenantPlataformaRepository operacoes;
+        private final com.empresa.erp.core.tenant.conexao.AdaptadorObservacaoProvisionamentoMySql observacao;
+        private final Properties propriedades;
+
+        ComandoCheckpointAdocao(CadastroInicial cadastro, OperacaoProvisionamentoTenantPlataformaRepository operacoes,
+                com.empresa.erp.core.tenant.conexao.AdaptadorObservacaoProvisionamentoMySql observacao,
+                Environment ambiente) {
+            this.cadastro = cadastro;
+            this.operacoes = operacoes;
+            this.observacao = observacao;
+            this.propriedades = conexao(ambiente, "dpt_dev_posse", "app.tenant.adocao-dev.senha-posse");
+        }
+
+        @PostMapping(path = "/plataforma/desenvolvimento/adocao/checkpoints", consumes = MediaType.APPLICATION_JSON_VALUE)
+        @PreAuthorize("hasAuthority('" + ReconciliacaoProvisionamentoTenantService.AUTORIDADE_RECONCILIACAO + "')")
+        public ResponseEntity<Void> confirmar(@Valid @RequestBody DadosCheckpoint dados) {
+            var observado = cadastro.executar(URL_HABILITACAO, propriedades, Connection.TRANSACTION_READ_COMMITTED,
+                    central -> {
+                        exigirOperador(central);
+                        return operacoes.prepararCheckpointAdocaoDev(central, dados.operacaoId());
+                    });
+            if (observado.identidade().etapa() != dados.etapa()) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore()).build();
+            }
+            var vigente = observacao.verificarCheckpointAdocaoDev(observado)
+                    .orElseThrow(() -> new IllegalStateException("Evidência do checkpoint não confirmada."));
+            cadastro.executar(URL_HABILITACAO, propriedades, Connection.TRANSACTION_READ_COMMITTED, central -> {
+                long ator = exigirOperador(central);
+                operacoes.confirmarCheckpointAdocaoDev(central, observado, ator, vigente);
+                return null;
+            });
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+
+        private long exigirOperador(EntityManager central) {
+            cadastro.conferirInstancia(central, "dpt_dev_posse");
+            long ator = OperadorCatalogoTenant.exigir(cadastro.origem, central,
+                    ReconciliacaoProvisionamentoTenantService.AUTORIDADE_RECONCILIACAO);
+            if (ator != 3) {
+                throw new org.springframework.security.access.AccessDeniedException("Reconciliador dev incompatível.");
+            }
+            return ator;
+        }
+    }
+
+    public record DadosCheckpoint(@NotNull @Positive Long operacaoId,
+            @NotNull com.empresa.erp.domain.plataforma.tenant.model.OperacaoProvisionamentoTenantModel.Etapa etapa) {
+    }
+
     public record DadosReserva(@NotNull @Positive Long operacaoId) {
     }
 

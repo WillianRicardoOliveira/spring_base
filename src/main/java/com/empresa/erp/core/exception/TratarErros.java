@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -111,6 +112,14 @@ public class TratarErros {
     public ResponseEntity<ErroResponse> tratarParametroInvalido() {
         return ResponseEntity.badRequest().body(
                 new ErroResponse(400, "REQUISICAO_INVALIDA", "Parametro da requisicao invalido."));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ErroResponse> tratarValidacaoDeMetodo(HandlerMethodValidationException exception) {
+        if (exception.isForReturnValue()) {
+            return tratarErro500(exception);
+        }
+        return tratarParametroInvalido();
     }
 
     @ExceptionHandler(ValidacaoException.class)

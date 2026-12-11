@@ -78,7 +78,7 @@ public class AtribuicaoAutoridadeTenantService {
     }
 
     public enum AutoridadeOperacional {
-        PROVISIONAR, RECONCILIAR, ATIVAR
+        PROVISIONAR, RECONCILIAR, ATIVAR, LISTAR
     }
 
     public enum Resultado {

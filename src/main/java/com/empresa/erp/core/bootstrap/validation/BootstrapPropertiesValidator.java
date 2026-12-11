@@ -56,13 +56,21 @@ public class BootstrapPropertiesValidator {
                 properties.organizationAdminPassword()
         );
 
+        validarPlataforma(properties);
+
+        validarIdentidadeCompartilhada(properties);
+    }
+
+    public void validarPlataforma(BootstrapProperties properties) {
+        if (!properties.enabled()) {
+            return;
+        }
+
         validarCredenciais(
                 "administrador da plataforma",
                 properties.platformAdminEmail(),
                 properties.platformAdminPassword()
         );
-
-        validarIdentidadeCompartilhada(properties);
     }
 
     private void validarNomeOrganizacao(

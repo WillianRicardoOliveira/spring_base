@@ -23,7 +23,7 @@ public class AutoridadesOrganizacaoService {
     private final UsuarioPerfilRepository
             usuarioPerfilRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<GrantedAuthority> buscar(
             Long idUsuario,
             Long idOrganizacao

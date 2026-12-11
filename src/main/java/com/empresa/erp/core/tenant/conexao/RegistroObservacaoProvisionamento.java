@@ -127,13 +127,24 @@ public interface RegistroObservacaoProvisionamento {
         }
     }
 
-    final class ArquivoProtegido implements RegistroObservacaoProvisionamento {
+    interface ProvaAdocao extends RegistroObservacaoProvisionamento {
+        Optional<String> digestFlyway(Identidade identidade);
 
-        private static final int LIMITE_REGISTRO = 8 * 1024;
+        default Optional<String> digestFlyway(Identidade identidade, Evidencia esperada) {
+            if (consultar(identidade).filter(esperada::equals).isEmpty()) {
+                return Optional.empty();
+            }
+            return digestFlyway(identidade).filter(digest -> consultar(identidade).filter(esperada::equals).isPresent());
+        }
+    }
+
+    final class ArquivoProtegido implements ProvaAdocao {
+
+        static final int LIMITE_REGISTRO = 8 * 1024;
         private static final Set<String> CAMPOS = Set.of("operacaoId", "tenantId", "localizacaoId",
                 "servidorId", "servidorUuid", "banco", "referenciaObservador", "contaObservador",
                 "comprovacao", "recursoId", "chaveIntencao", "geracaoDespacho", "atestadoEm", "validoAte");
-        private static final JsonMapper JSON = JsonMapper.builder()
+        static final JsonMapper JSON = JsonMapper.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .disable(StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -144,12 +155,7 @@ public interface RegistroObservacaoProvisionamento {
         private final PublicKey chavePublica;
 
         ArquivoProtegido(Path diretorio, String chavePublicaBase64) {
-            if (!System.getProperty("os.name", "").startsWith("Windows") || diretorio == null
-                    || !diretorio.isAbsolute() || !diretorio.equals(diretorio.normalize())
-                    || !Path.of("C:/").equals(diretorio.getRoot())
-                    || diretorio.startsWith(Path.of("").toAbsolutePath())) {
-                throw indisponivel();
-            }
+            conferirDiretorioExterno(diretorio);
             this.diretorio = diretorio;
             try {
                 if (chavePublicaBase64 == null || chavePublicaBase64.length() > 128) {
@@ -177,6 +183,64 @@ public interface RegistroObservacaoProvisionamento {
             } catch (IOException | GeneralSecurityException | RuntimeException falha) {
                 throw indisponivel();
             }
+        }
+
+        @Override
+        public Optional<String> digestFlyway(Identidade identidade) {
+            var prova = consultar(identidade);
+            if (prova.isEmpty() || prova.orElseThrow().comprovacao() != Comprovacao.ADOCAO_CONFIRMADA) {
+                return Optional.empty();
+            }
+            return digestFlyway(identidade, prova.orElseThrow());
+        }
+
+        @Override
+        public Optional<String> digestFlyway(Identidade identidade, Evidencia confirmada) {
+            if (confirmada.observacao() == null || consultar(identidade).filter(confirmada::equals).isEmpty()) {
+                return Optional.empty();
+            }
+            try {
+                byte[] manifesto = lerProtegido(diretorio.resolve(
+                        confirmada.observacao().manifestoSha256() + ".manifesto.json"), 1024 * 1024);
+                return digestManifesto(confirmada, manifesto)
+                        .filter(digest -> consultar(identidade).filter(confirmada::equals).isPresent());
+            } catch (java.nio.file.NoSuchFileException ausente) {
+                return Optional.empty();
+            } catch (IOException | GeneralSecurityException | RuntimeException falha) {
+                throw indisponivel();
+            }
+        }
+
+        static Optional<String> digestManifesto(Evidencia prova, byte[] manifesto)
+                throws GeneralSecurityException, IOException {
+            if (prova.comprovacao() != Comprovacao.ADOCAO_CONFIRMADA || prova.observacao() == null
+                    || !prova.observacao().inventarioCompleto() || manifesto.length == 0
+                    || manifesto.length > 1024 * 1024) {
+                return Optional.empty();
+            }
+            var sha256 = java.security.MessageDigest.getInstance("SHA-256");
+            String hash = java.util.HexFormat.of().formatHex(sha256.digest(manifesto));
+            if (!hash.equals(prova.observacao().manifestoSha256())) {
+                return Optional.empty();
+            }
+
+            var inventario = JSON.readTree(manifesto);
+            String digest = inventario.path("historicoFlywaySha256").asText("");
+            if (!digest.matches("[0-9a-f]{64}")
+                    || id(inventario, "operacaoId") != prova.operacaoId()
+                    || id(inventario, "tenantId") != prova.tenantId()
+                    || id(inventario, "localizacaoId") != prova.localizacaoId()
+                    || id(inventario, "servidorId") != prova.servidorId()
+                    || id(inventario, "geracaoDespacho") != prova.geracaoDespacho()
+                    || !prova.chaveIntencao().toString().equals(texto(inventario, "chaveIntencao"))
+                    || !prova.recursoId().toString().equals(texto(inventario, "recursoId"))
+                    || !prova.servidorUuid().toString().equals(texto(inventario, "servidorUuid"))
+                    || !prova.banco().equals(texto(inventario, "banco"))
+                    || !prova.referenciaObservador().equals(texto(inventario, "referenciaObservador"))
+                    || !prova.contaObservador().equals(texto(inventario, "contaObservador"))) {
+                return Optional.empty();
+            }
+            return Optional.of(digest);
         }
 
         static Optional<Evidencia> verificar(byte[] dados, byte[] assinatura, PublicKey chavePublica,
@@ -243,6 +307,23 @@ public interface RegistroObservacaoProvisionamento {
                 throw indisponivel();
             }
             return new Conta(texto(valor, "referencia"), texto(valor, "versao"), texto(valor, "identidade"));
+        }
+
+        static void conferirDiretorioExterno(Path diretorio) {
+            if (diretorio == null || !diretorio.isAbsolute() || !diretorio.equals(diretorio.normalize())
+                    || diretorio.getParent() == null || diretorio.startsWith(Path.of("").toAbsolutePath())) {
+                throw indisponivel();
+            }
+            try {
+                verificarDiretorioLeitura(diretorio);
+                for (Path pai = diretorio.getParent(); pai != null; pai = pai.getParent()) {
+                    if (Files.isWritable(pai)) {
+                        throw indisponivel();
+                    }
+                }
+            } catch (IOException falha) {
+                throw indisponivel();
+            }
         }
 
         static void verificarDiretorioLeitura(Path diretorio) throws IOException {

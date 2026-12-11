@@ -22,7 +22,7 @@ import com.empresa.erp.domain.plataforma.tenant.provisionamento.ConfiguracaoAcio
 /** Composição explícita e passiva para futura validação do provisionamento no MySQL isolado. */
 @Import({
         ApplicationDptDesenvolvimento.class,
-        AdaptadorObservacaoProvisionamentoMySql.ConfiguracaoObservacaoDesenvolvimento.class,
+        com.empresa.erp.core.tenant.conexao.ConfiguracaoObservacaoDesenvolvimento.class,
         ConfiguracaoChaveConviteDpapiDesenvolvimento.class,
         ConfiguracaoTransporteConviteSmtp.class,
         ConfiguracaoRevogacaoSuspensaoIsolada.class,

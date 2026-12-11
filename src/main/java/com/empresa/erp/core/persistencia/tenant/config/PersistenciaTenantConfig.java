@@ -50,6 +50,7 @@ import jakarta.persistence.EntityManagerFactory;
                 "com.empresa.erp.domain.configuracao.estabelecimento.repository",
                 "com.empresa.erp.domain.configuracao.pais.repository",
                 "com.empresa.erp.domain.configuracao.paisTipoDocumentoFiscal.repository",
+                "com.empresa.erp.domain.estoque.repository",
                 "com.empresa.erp.domain.organizacao.repository",
                 "com.empresa.erp.domain.plataforma.organizacao.convite.repository",
                 "com.empresa.erp.domain.usuario.repository"

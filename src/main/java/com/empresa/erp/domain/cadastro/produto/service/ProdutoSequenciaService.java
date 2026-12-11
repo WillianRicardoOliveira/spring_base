@@ -15,7 +15,7 @@ public class ProdutoSequenciaService {
 
     private final ProdutoSequenciaRepository repository;
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = "tenantTransactionManager", propagation = Propagation.MANDATORY)
     public Long gerar(Long idOrganizacao) {
         repository.inicializar(idOrganizacao);
         var sequencia = repository.buscarParaAtualizacao(idOrganizacao)

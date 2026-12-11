@@ -18,10 +18,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -56,8 +58,11 @@ import jakarta.servlet.Filter;
         }
 )
 @ActiveProfiles("test")
+@ContextConfiguration(classes = ConfigSecurityIntegrationTest.ContextoMvc.class)
 @Import({
         ConfigSecurity.class,
+        CorsSecurity.class,
+        AutenticacaoController.class,
         FilterSecurity.class,
         AutenticacaoEntryPoint.class,
         AcessoNegadoHandler.class,
@@ -65,6 +70,10 @@ import jakarta.servlet.Filter;
         ContextoOrigemPersistencia.class
 })
 class ConfigSecurityIntegrationTest {
+
+    @Configuration(proxyBeanMethods = false)
+    static class ContextoMvc {
+    }
 
     private static final String HOST_PLATAFORMA = "plataforma.teste";
     private static final String HOST_TENANT = "empresa.clientes.teste";

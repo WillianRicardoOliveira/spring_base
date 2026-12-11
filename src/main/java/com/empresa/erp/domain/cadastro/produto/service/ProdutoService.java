@@ -19,6 +19,8 @@ import com.empresa.erp.domain.cadastro.unidademedida.model.UnidadeMedidaModel;
 import com.empresa.erp.domain.cadastro.unidademedida.service.UnidadeMedidaService;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
+import com.empresa.erp.domain.estoque.repository.MovimentoEstoqueRepository;
+
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -35,6 +37,7 @@ public class ProdutoService {
     private final ContextoOrganizacao contextoOrganizacao;
     private final UsuarioLogadoService usuarioLogadoService;
     private final UnidadeMedidaService unidadeMedidaService;
+    private final MovimentoEstoqueRepository movimentosEstoque;
 
     /**
      * Cadastra um produto com unidade elegível e código gerado na mesma transação.
@@ -43,7 +46,7 @@ public class ProdutoService {
      * @return produto persistido com a Unidade de Medida carregada
      * @throws ValidacaoException se o contexto ou a Unidade de Medida forem inválidos
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public ProdutoModel cadastrar(ProdutoRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
         UnidadeMedidaModel unidadeMedida =
@@ -61,7 +64,7 @@ public class ProdutoService {
      * @param filtro código exato ou trecho do nome; vazio para listar sem pesquisa
      * @return página de produtos correspondentes
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaProdutoRecord> listar(Pageable paginacao, String filtro) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
         if (filtro == null || filtro.isBlank()) {
@@ -84,7 +87,7 @@ public class ProdutoService {
      * @return dados do produto, unidade vinculada e auditoria
      * @throws ValidacaoException se o produto estiver indisponível na organização atual
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheProdutoRecord detalhar(Long id) {
         return new DetalheProdutoRecord(repository.findByIdAndOrganizacaoIdAndStatus(
                 id, contextoOrganizacao.getIdOrganizacao(), StatusEnum.ATIVO)
@@ -100,12 +103,15 @@ public class ProdutoService {
      * @throws ValidacaoException se o produto estiver indisponível ou a nova
      *         Unidade de Medida não for elegível
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheProdutoRecord atualizar(AtualizaProdutoRecord dados) {
         ProdutoModel produto = buscarParaAtualizacao(dados.id());
         UnidadeMedidaModel unidadeMedida = produto.getUnidadeMedida();
 
         if (!unidadeMedida.getId().equals(dados.unidadeMedida())) {
+            if (movimentosEstoque.existsByIdOrganizacaoAndIdProduto(contextoOrganizacao.getIdOrganizacao(), dados.id())) {
+                throw new ValidacaoException("A unidade de medida nao pode ser alterada apos movimentacao de estoque.");
+            }
             unidadeMedida =
                     unidadeMedidaService.buscarParaAssociacao(dados.unidadeMedida());
         }
@@ -116,13 +122,18 @@ public class ProdutoService {
         return new DetalheProdutoRecord(produto);
     }
 
+    @Transactional(transactionManager = "tenantTransactionManager")
+    public void habilitarEstoque(Long id) {
+        buscarParaAtualizacao(id).habilitarEstoque();
+    }
+
     /**
      * Exclui logicamente o produto, preservando seu código e registrando o responsável.
      *
      * @param id identificador do produto
      * @throws ValidacaoException se o produto estiver indisponível na organização atual
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         ProdutoModel produto = buscarParaAtualizacao(id);
         // Novos vínculos impeditivos deverão ser validados sob este mesmo lock,

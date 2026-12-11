@@ -102,13 +102,13 @@ class ProdutoControllerTest {
         when(service.cadastrar(any())).thenReturn(produto());
         mvc.perform(post("/cadastro/produto").contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"nome":"Motor","idUnidadeMedida":11,"codigo":"99","idOrganizacao":99,"status":"REMOVIDO"}
+                        {"nome":"Motor","unidadeMedida":11,"codigo":"99","idOrganizacao":99,"status":"REMOVIDO"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/cadastro/produto/3"))
                 .andExpect(jsonPath("$.codigo").value("9007199254740993"))
                 .andExpect(jsonPath("$.status").value("ATIVO"))
-                .andExpect(jsonPath("$.idUnidadeMedida").value(11));
+                .andExpect(jsonPath("$.unidadeMedida").value(11));
         verify(service).cadastrar(new ProdutoRecord("Motor", null, 11L));
     }
 
@@ -118,11 +118,11 @@ class ProdutoControllerTest {
         when(service.atualizar(any())).thenReturn(new DetalheProdutoRecord(produto()));
         mvc.perform(put("/cadastro/produto").contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"id":3,"nome":"Motor","descricao":null,"idUnidadeMedida":11,"codigo":"99","status":"REMOVIDO"}
+                        {"id":3,"nome":"Motor","descricao":null,"unidadeMedida":11,"codigo":"99","status":"REMOVIDO"}
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigo").value("9007199254740993"))
-                .andExpect(jsonPath("$.idUnidadeMedida").value(11));
+                .andExpect(jsonPath("$.unidadeMedida").value(11));
         verify(service).atualizar(new AtualizaProdutoRecord(3L, "Motor", null, 11L));
     }
 
@@ -130,13 +130,13 @@ class ProdutoControllerTest {
     void validaCamposObrigatoriosELimitesNosDoisContratos() throws Exception {
         autorizar("CRIAR");
         for (String body : List.of(
-                "{\"idUnidadeMedida\":11}",
-                "{\"nome\":\" \",\"idUnidadeMedida\":11}",
-                "{\"nome\":\"" + "a".repeat(101) + "\",\"idUnidadeMedida\":11}",
-                "{\"nome\":\"Motor\",\"descricao\":\"" + "a".repeat(251) + "\",\"idUnidadeMedida\":11}",
+                "{\"unidadeMedida\":11}",
+                "{\"nome\":\" \",\"unidadeMedida\":11}",
+                "{\"nome\":\"" + "a".repeat(101) + "\",\"unidadeMedida\":11}",
+                "{\"nome\":\"Motor\",\"descricao\":\"" + "a".repeat(251) + "\",\"unidadeMedida\":11}",
                 "{\"nome\":\"Motor\"}",
-                "{\"nome\":\"Motor\",\"idUnidadeMedida\":0}",
-                "{\"nome\":\"Motor\",\"idUnidadeMedida\":-1}")) {
+                "{\"nome\":\"Motor\",\"unidadeMedida\":0}",
+                "{\"nome\":\"Motor\",\"unidadeMedida\":-1}")) {
             mvc.perform(post("/cadastro/produto").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.erro").value("VALIDACAO"));
@@ -144,13 +144,13 @@ class ProdutoControllerTest {
 
         autorizar("EDITAR");
         for (String body : List.of(
-                "{\"id\":3,\"idUnidadeMedida\":11}",
-                "{\"id\":3,\"nome\":\" \",\"idUnidadeMedida\":11}",
-                "{\"id\":3,\"nome\":\"" + "a".repeat(101) + "\",\"idUnidadeMedida\":11}",
-                "{\"id\":3,\"nome\":\"Motor\",\"descricao\":\"" + "a".repeat(251) + "\",\"idUnidadeMedida\":11}",
+                "{\"id\":3,\"unidadeMedida\":11}",
+                "{\"id\":3,\"nome\":\" \",\"unidadeMedida\":11}",
+                "{\"id\":3,\"nome\":\"" + "a".repeat(101) + "\",\"unidadeMedida\":11}",
+                "{\"id\":3,\"nome\":\"Motor\",\"descricao\":\"" + "a".repeat(251) + "\",\"unidadeMedida\":11}",
                 "{\"id\":3,\"nome\":\"Motor\"}",
-                "{\"id\":3,\"nome\":\"Motor\",\"idUnidadeMedida\":0}",
-                "{\"id\":3,\"nome\":\"Motor\",\"idUnidadeMedida\":-1}")) {
+                "{\"id\":3,\"nome\":\"Motor\",\"unidadeMedida\":0}",
+                "{\"id\":3,\"nome\":\"Motor\",\"unidadeMedida\":-1}")) {
             mvc.perform(put("/cadastro/produto").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.erro").value("VALIDACAO"));
@@ -165,7 +165,7 @@ class ProdutoControllerTest {
         when(service.cadastrar(any())).thenReturn(produto());
         mvc.perform(post("/cadastro/produto").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nome\":\"" + "a".repeat(100) + "\",\"descricao\":\""
-                        + "a".repeat(250) + "\",\"idUnidadeMedida\":11}"))
+                        + "a".repeat(250) + "\",\"unidadeMedida\":11}"))
                 .andExpect(status().isCreated());
     }
 
@@ -175,12 +175,44 @@ class ProdutoControllerTest {
         mvc.perform(get("/cadastro/produto")).andExpect(status().isForbidden());
         mvc.perform(get("/cadastro/produto/3")).andExpect(status().isForbidden());
         mvc.perform(post("/cadastro/produto").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nome\":\"Motor\",\"idUnidadeMedida\":11}"))
+                .content("{\"nome\":\"Motor\",\"unidadeMedida\":11}"))
                 .andExpect(status().isForbidden());
         mvc.perform(put("/cadastro/produto").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"id\":3,\"nome\":\"Motor\",\"idUnidadeMedida\":11}"))
+                .content("{\"id\":3,\"nome\":\"Motor\",\"unidadeMedida\":11}"))
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/cadastro/produto/3")).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void permiteHabilitarEstoqueComPermissaoDeEdicao() throws Exception {
+        autorizar("EDITAR");
+
+        mvc.perform(put("/cadastro/produto/3/estoque/habilitacao"))
+                .andExpect(status().isNoContent());
+
+        verify(service).habilitarEstoque(3L);
+    }
+
+    @Test
+    void rejeitaHabilitacaoDeEstoqueSemPermissaoDeEdicao() throws Exception {
+        autorizar("DETALHAR");
+
+        mvc.perform(put("/cadastro/produto/3/estoque/habilitacao"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejeitaIdentificadorInvalidoNaHabilitacaoDeEstoque() throws Exception {
+        autorizar("EDITAR");
+
+        mvc.perform(put("/cadastro/produto/abc/estoque/habilitacao"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/cadastro/produto/0/estoque/habilitacao"))
+                .andExpect(status().isBadRequest());
+
         verifyNoInteractions(service);
     }
 
@@ -201,7 +233,7 @@ class ProdutoControllerTest {
         when(service.detalhar(3L)).thenReturn(new DetalheProdutoRecord(produto()));
         mvc.perform(get("/cadastro/produto/3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.idUnidadeMedida").value(11))
+                .andExpect(jsonPath("$.unidadeMedida").value(11))
                 .andExpect(jsonPath("$.codigoUnidadeMedida").value("UN"))
                 .andExpect(jsonPath("$.descricaoUnidadeMedida").value("Unidade"));
 

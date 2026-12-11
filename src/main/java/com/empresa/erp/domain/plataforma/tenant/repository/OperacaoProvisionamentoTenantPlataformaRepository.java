@@ -324,12 +324,16 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
     }
 
     public boolean concluirEtapa(Posse posse) {
+        return concluirEtapa(entityManager, posse);
+    }
+
+    private boolean concluirEtapa(EntityManager sessao, Posse posse) {
         if (!posseValida(posse)) {
             return false;
         }
         // O MySQL avalia atribuições de UPDATE em tabela única da esquerda
         // para a direita. A etapa é escrita por último para usar a anterior.
-        return atualizar(posse.operacaoId(), Auditoria.servico(posse.etapa() == Etapa.VALIDAR_FINAL ? TipoEvento.CONCLUIDA : TipoEvento.ETAPA_AVANCADA,
+        return atualizar(sessao, posse.operacaoId(), Auditoria.servico(posse.etapa() == Etapa.VALIDAR_FINAL ? TipoEvento.CONCLUIDA : TipoEvento.ETAPA_AVANCADA,
                 AtorServico.COORDENADOR, Resultado.CONFIRMADO),
                 """
                 UPDATE tenant_provisionamento_operacao
@@ -408,10 +412,14 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
     }
 
     public boolean recuperarExecucaoExpirada(Posse posse) {
+        return recuperarExecucaoExpirada(entityManager, posse);
+    }
+
+    private boolean recuperarExecucaoExpirada(EntityManager sessao, Posse posse) {
         if (!posseValida(posse)) {
             return false;
         }
-        return atualizar(posse.operacaoId(), Auditoria.servico(TipoEvento.POSSE_EXPIRADA, AtorServico.RECUPERADOR, Resultado.INDETERMINADO),
+        return atualizar(sessao, posse.operacaoId(), Auditoria.servico(TipoEvento.POSSE_EXPIRADA, AtorServico.RECUPERADOR, Resultado.INDETERMINADO),
                 """
                 UPDATE tenant_provisionamento_operacao
                 SET estado = 'REQUER_RECONCILIACAO', executor_id = NULL,
@@ -692,6 +700,11 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
      */
     public boolean registrarObservacaoDestino(Identidade identidade, Posse posse, long geracao,
             LocalDateTime revisaoUtc, EstadoEfeito observado) {
+        return registrarObservacaoDestino(entityManager, identidade, posse, geracao, revisaoUtc, observado);
+    }
+
+    private boolean registrarObservacaoDestino(EntityManager sessao, Identidade identidade, Posse posse, long geracao,
+            LocalDateTime revisaoUtc, EstadoEfeito observado) {
         if (identidade == null || geracao < 0 || revisaoUtc == null || observado == null
                 || (posse != null && (!posseValida(posse) || posse.operacaoId() != identidade.operacaoId()
                     || posse.etapa() != identidade.etapa() || posse.geracao() != geracao))) {
@@ -699,7 +712,7 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
         }
 
         long id = identidade.operacaoId();
-        MarcoPersistido marco = lerMarco(id, true);
+        MarcoPersistido marco = lerMarco(sessao, id, true);
         if (marco == null) {
             return false;
         }
@@ -707,7 +720,7 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
                 WHERE id = :id AND estado = 'REQUER_RECONCILIACAO' AND etapa = :etapa
                   AND geracao_execucao = :geracao AND atualizado_em <= UTC_TIMESTAMP(6)
                 """ : POSSE_VIGENTE;
-        if (!existeLinha("SELECT id FROM tenant_provisionamento_operacao " + condicao + """
+        if (!existeLinha(sessao, "SELECT id FROM tenant_provisionamento_operacao " + condicao + """
                 
                   AND tenant_id = :tenant AND localizacao_id = :localizacao
                   AND atualizado_em = CAST(:revisao AS DATETIME(6))
@@ -737,7 +750,8 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
         };
         var auditoria = Auditoria.servico(TipoEvento.EFEITO_OBSERVADO,
                 posse == null ? AtorServico.RECUPERADOR : AtorServico.COORDENADOR, resultado);
-        persistirEvento(id, marco, marco, auditoria, falha, ClassificacaoObservacao.valueOf(observado.name()));
+        persistirEvento(sessao, id, marco, marco, auditoria, falha,
+                ClassificacaoObservacao.valueOf(observado.name()), UUID.randomUUID());
         return true;
     }
 
@@ -863,7 +877,7 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
                   )
                 """, consulta -> {
                     vincularPosse(consulta, posse);
-                    consulta.setParameter("tenant", identidade.tenantId())
+                    consulta.setParameter("id", id).setParameter("tenant", identidade.tenantId())
                             .setParameter("localizacao", identidade.localizacaoId())
                             .setParameter("revisao", revisaoUtc.format(CURSOR_SQL))
                             .setParameter("instancia", instancia.toString())
@@ -923,6 +937,88 @@ public class OperacaoProvisionamentoTenantPlataformaRepository {
         revisao = LocalDateTime.parse(((String) linha[2]).replace(' ', 'T'));
         return reservarDespachoAdocao(sessao, identidade, posse, revisao, 1, instancia, banco)
                 .orElseThrow(() -> new IllegalStateException("Reserva de adoção não confirmada."));
+    }
+
+    public record CheckpointAdocaoDev(Identidade identidade, Estado estado, UUID executor, long geracao,
+            LocalDateTime revisao, long revisaoTenant, long revisaoLocalizacao, long revisaoServidor,
+            String host, int porta, String banco, String referencia, String versao, IntencaoEfeito despacho) {
+    }
+
+    @Transactional(transactionManager = TRANSACAO_CENTRAL, propagation = Propagation.NOT_SUPPORTED)
+    public CheckpointAdocaoDev prepararCheckpointAdocaoDev(EntityManager sessao, long id) {
+        return carregarCheckpointAdocaoDev(sessao, id);
+    }
+
+    private CheckpointAdocaoDev carregarCheckpointAdocaoDev(EntityManager sessao, long id) {
+        exigirRetomadaDev(guarda == null && (id == 1 || id == 2));
+        var linha = (Object[]) sessao.createNativeQuery("""
+                SELECT o.estado, o.executor_id, o.geracao_execucao, CAST(o.atualizado_em AS CHAR), o.etapa,
+                       t.revisao_catalogo, l.revisao_catalogo, s.revisao_catalogo, s.hostname, CAST(s.porta AS UNSIGNED),
+                       l.nome_banco, l.referencia_segredo, l.versao_schema_esperada
+                FROM tenant_provisionamento_operacao o
+                JOIN tenant t ON t.id = o.tenant_id
+                JOIN localizacao_banco_tenant l ON l.id = o.localizacao_id AND l.tenant_id = t.id
+                JOIN servidor_banco s ON s.id = l.servidor_banco_id
+                JOIN tenant_cadastro_inicial_evento i ON i.servidor_banco_id = s.id
+                JOIN tenant_localizacao_registro r ON r.localizacao_id = l.id
+                JOIN servidor_banco_habilitacao_dev h ON h.servidor_banco_id = s.id
+                     AND h.revisao_resultante = s.revisao_catalogo
+                WHERE o.id = :id AND o.tenant_id = :id AND l.id = :localizacao
+                  AND o.modalidade = 'ADOCAO'
+                  AND o.estado IN ('PENDENTE', 'EM_EXECUCAO', 'REQUER_RECONCILIACAO')
+                  AND o.etapa IN ('CRIAR_BANCO', 'PREPARAR_CREDENCIAIS', 'APLICAR_MIGRATIONS', 'PREPARAR_DADOS')
+                  AND t.estado_ciclo_vida = 'EM_PROVISIONAMENTO' AND t.acesso_habilitado = FALSE
+                  AND (t.localizacao_banco_tenant_id IS NULL OR t.localizacao_banco_tenant_id = l.id)
+                  AND l.estado_localizacao = 'PREPARANDO' AND s.id = 1 AND s.estado_servidor = 'ATIVO'
+                  AND s.hostname = 'localhost' AND s.porta = 63268 AND l.nome_banco = :banco
+                  AND ((o.id = 1 AND i.tenant_a_id = t.id) OR (o.id = 2 AND i.tenant_b_id = t.id))
+                  AND DATABASE() = 'erp_dpt_dev_central' AND @@port = 63268
+                  AND @@server_uuid = '9ad6808a-f33d-11f1-bc95-f854f684813e'
+                  AND CURRENT_USER() = 'dpt_dev_posse@localhost'
+                FOR UPDATE OF o FOR SHARE OF t, l, s, i, r, h
+                """).setParameter("id", id).setParameter("localizacao", id == 1 ? 1 : 3)
+                .setParameter("banco", id == 1 ? "erp_dpt_dev_a" : "erp_dpt_dev_b").getSingleResultOrNull();
+        exigirRetomadaDev(linha != null);
+        long localizacao = id == 1 ? 1 : 3;
+        var inicial = new Identidade(id, id, localizacao, Etapa.CRIAR_BANCO);
+        var original = consultarIntencaoEfeito(sessao, inicial).filter(intencao -> intencao.vinculadaAdocao(
+                inicial, 1, UUID.fromString("9ad6808a-f33d-11f1-bc95-f854f684813e"), (String) linha[10]))
+                .orElseThrow(() -> new IllegalStateException("Despacho original incompatível."));
+        return new CheckpointAdocaoDev(new Identidade(id, id, localizacao, Etapa.valueOf((String) linha[4])),
+                Estado.valueOf((String) linha[0]), uuidBinario((byte[]) linha[1]), ((Number) linha[2]).longValue(),
+                LocalDateTime.parse(((String) linha[3]).replace(' ', 'T')), ((Number) linha[5]).longValue(),
+                ((Number) linha[6]).longValue(), ((Number) linha[7]).longValue(), (String) linha[8],
+                ((Number) linha[9]).intValue(), (String) linha[10], (String) linha[11], (String) linha[12], original);
+    }
+
+    @Transactional(transactionManager = TRANSACAO_CENTRAL, propagation = Propagation.NOT_SUPPORTED)
+    public void confirmarCheckpointAdocaoDev(EntityManager sessao, CheckpointAdocaoDev esperado,
+            long ator, java.util.function.BooleanSupplier evidenciaVigente) {
+        exigirRetomadaDev(esperado != null && ator > 0 && evidenciaVigente.getAsBoolean());
+        long id = esperado.identidade().operacaoId();
+        var atual = carregarCheckpointAdocaoDev(sessao, id);
+        exigirRetomadaDev(esperado.equals(atual));
+        var etapa = atual.identidade().etapa();
+        exigirRetomadaDev(java.util.Set.of(Etapa.CRIAR_BANCO, Etapa.PREPARAR_CREDENCIAIS, Etapa.APLICAR_MIGRATIONS).contains(etapa));
+        if (atual.estado() == Estado.EM_EXECUCAO) {
+            exigirRetomadaDev(recuperarExecucaoExpirada(sessao,
+                    new Posse(id, atual.executor(), atual.geracao(), etapa)));
+            atual = carregarCheckpointAdocaoDev(sessao, id);
+        } else if (atual.estado() == Estado.PENDENTE
+                && registrarPrazoPendenteExpirado(sessao, id, etapa, atual.geracao())) {
+            atual = carregarCheckpointAdocaoDev(sessao, id);
+        }
+        if (atual.estado() == Estado.REQUER_RECONCILIACAO) {
+            exigirRetomadaDev(retomarAposReconciliacaoConfirmada(sessao, id, etapa, atual.geracao(),
+                    atual.revisao(), ator, 900_000));
+        }
+        var posse = adquirirExecucao(sessao, id, etapa, atual.geracao(), UUID.randomUUID(), 60_000, 4)
+                .orElseThrow(() -> new IllegalStateException("Posse de checkpoint não adquirida."));
+        atual = carregarCheckpointAdocaoDev(sessao, id);
+        exigirRetomadaDev(esperado.despacho().equals(atual.despacho()) && evidenciaVigente.getAsBoolean());
+        exigirRetomadaDev(registrarObservacaoDestino(sessao, atual.identidade(), posse, posse.geracao(),
+                atual.revisao(), EstadoEfeito.CONCLUIDO_CONFIRMADO));
+        exigirRetomadaDev(concluirEtapa(sessao, posse) && evidenciaVigente.getAsBoolean());
     }
 
     private static void exigirRetomadaDev(boolean confirmada) {

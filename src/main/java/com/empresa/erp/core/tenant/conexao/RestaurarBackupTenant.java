@@ -37,7 +37,7 @@ public final class RestaurarBackupTenant {
                 return false;
             }
             if (ExportarBackupMySqlShellTenant.PERFIL.equals(artefato.versionado().perfilConteudo())) {
-                trabalho.importador().importarNativo(despacho, destino, entrada, vigente);
+                trabalho.importador().importarNativo(despacho, destino, artefato.versionado(), entrada, vigente);
             } else {
                 trabalho.importador().importar(despacho, destino, entrada, vigente);
             }
@@ -62,6 +62,13 @@ public final class RestaurarBackupTenant {
         void importar(UUID despacho, Identidade destino, InputStream entrada, BooleanSupplier vigente) throws IOException;
 
         /** Carrega somente o pacote autenticado no candidato autorizado; qualquer aviso invalida o efeito. */
+        default void importarNativo(UUID despacho, Identidade destino,
+                PreflightBackupTenant.ReferenciaVerificada pacote, InputStream entrada, BooleanSupplier vigente)
+                throws IOException {
+            throw new IOException("Importador nativo autenticado indisponivel.");
+        }
+
+        /** Compatibilidade de fonte apenas; a sobrecarga sem referência verificada sempre falha fechada. */
         default void importarNativo(UUID despacho, Identidade destino, InputStream entrada, BooleanSupplier vigente)
                 throws IOException {
             throw new IOException("Importador nativo autorizado indisponivel.");

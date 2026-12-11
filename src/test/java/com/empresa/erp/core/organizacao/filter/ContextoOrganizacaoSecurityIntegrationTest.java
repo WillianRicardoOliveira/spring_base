@@ -1,5 +1,6 @@
 package com.empresa.erp.core.organizacao.filter;
 
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,6 +28,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -45,6 +48,10 @@ import com.empresa.erp.core.security.model.UsuarioAutenticado;
 import com.empresa.erp.core.security.service.AutoridadesOrganizacaoService;
 import com.empresa.erp.core.security.service.AutoridadesPlataformaService;
 import com.empresa.erp.core.security.service.UsuarioAutenticadoService;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
+import com.empresa.erp.core.tenant.identificador.SubdominioTenant;
+import com.empresa.erp.core.tenant.service.ResolucaoTenantService;
 import com.empresa.erp.domain.acesso.usuarioSessao.service.UsuarioSessaoService;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
@@ -56,21 +63,32 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
                 ContextoOrganizacaoSecurityIntegrationTest
                         .PlataformaControllerTeste.class
         },
-        properties = "app.security.swagger-public=false"
+        properties = {
+                "app.security.swagger-public=false",
+                "app.tenant.base-domain=clientes.teste",
+                "app.tenant.platform-hosts[0]=plataforma.teste"
+        }
 )
 @ActiveProfiles("test")
+@ContextConfiguration(classes = ContextoOrganizacaoSecurityIntegrationTest.ContextoMvc.class)
 @Import({
         ConfigSecurity.class,
         FilterSecurity.class,
         AutenticacaoEntryPoint.class,
         AcessoNegadoHandler.class,
         TratarErros.class,
+        ContextoTenant.class,
+        ContextoOrigemPersistencia.class,
         ContextoOrganizacaoSecurityIntegrationTest
                 .OperacionalControllerTeste.class,
         ContextoOrganizacaoSecurityIntegrationTest
                 .PlataformaControllerTeste.class
 })
 class ContextoOrganizacaoSecurityIntegrationTest {
+
+    @Configuration(proxyBeanMethods = false)
+    static class ContextoMvc {
+    }
 
     private static final Long ID_USUARIO = 10L;
     private static final Long ID_ORGANIZACAO = 20L;
@@ -85,6 +103,12 @@ class ContextoOrganizacaoSecurityIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ContextoTenant contextoTenant;
+
+    @MockitoBean
+    private ResolucaoTenantService resolucaoTenantService;
 
     @MockitoBean
     private TokenSecurity tokenSecurity;
@@ -281,7 +305,15 @@ class ContextoOrganizacaoSecurityIntegrationTest {
     private MockHttpServletRequestBuilder getAutenticado(
             String endpoint
     ) {
-        return get(endpoint)
+        String host = "plataforma.teste";
+        if (endpoint.startsWith("/operacional/")) {
+            host = "empresa.clientes.teste";
+            doAnswer(invocacao -> {
+                contextoTenant.definir(ID_ORGANIZACAO);
+                return null;
+            }).when(resolucaoTenantService).resolver(new SubdominioTenant("empresa"));
+        }
+        return get(endpoint).header("Host", host)
                 .with(
                         authentication(
                                 new UsernamePasswordAuthenticationToken(

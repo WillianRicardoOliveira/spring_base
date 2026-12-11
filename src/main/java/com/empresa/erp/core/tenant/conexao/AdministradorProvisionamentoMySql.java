@@ -23,7 +23,6 @@ import com.empresa.erp.core.tenant.conexao.RegistroObservacaoProvisionamento.Evi
 import com.empresa.erp.domain.acesso.abrangencia.repository.PermissaoAbrangenciaRepository;
 import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
 import com.empresa.erp.domain.acesso.perfilPermissao.repository.PerfilPermissaoRepository;
-import com.empresa.erp.domain.acesso.permissao.repository.PermissaoRepository;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.acesso.usuarioPerfil.repository.UsuarioPerfilRepository;
 import com.empresa.erp.domain.organizacao.provisionamento.service.ProvisionamentoOrganizacaoService;
@@ -174,7 +173,6 @@ final class AdministradorProvisionamentoMySql {
                 repositorios.getRepository(OrganizacaoRepository.class),
                 repositorios.getRepository(UsuarioOrganizacaoRepository.class),
                 repositorios.getRepository(PerfilRepository.class),
-                repositorios.getRepository(PermissaoRepository.class),
                 repositorios.getRepository(PerfilPermissaoRepository.class),
                 repositorios.getRepository(UsuarioPerfilRepository.class),
                 repositorios.getRepository(PermissaoAbrangenciaRepository.class));

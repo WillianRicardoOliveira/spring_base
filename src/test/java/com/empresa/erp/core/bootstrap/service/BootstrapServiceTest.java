@@ -1,7 +1,6 @@
 package com.empresa.erp.core.bootstrap.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -21,16 +20,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.empresa.erp.core.bootstrap.config.BootstrapProperties;
 import com.empresa.erp.core.bootstrap.validation.BootstrapPropertiesValidator;
-import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
-import com.empresa.erp.domain.acesso.perfilPermissao.repository.PerfilPermissaoRepository;
 import com.empresa.erp.domain.acesso.permissao.model.EscopoPermissaoEnum;
 import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
-import com.empresa.erp.domain.acesso.permissao.repository.PermissaoRepository;
-import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
-import com.empresa.erp.domain.acesso.usuarioPerfil.repository.UsuarioPerfilRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
-import com.empresa.erp.domain.organizacao.provisionamento.service.ProvisionamentoOrganizacaoService;
-import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 import com.empresa.erp.domain.plataforma.acesso.perfil.model.PerfilPlataformaModel;
 import com.empresa.erp.domain.plataforma.acesso.perfil.model.TipoPerfilPlataformaSistemaEnum;
 import com.empresa.erp.domain.plataforma.acesso.perfil.repository.PerfilPlataformaRepository;
@@ -38,9 +30,9 @@ import com.empresa.erp.domain.plataforma.acesso.perfilPermissao.model.PerfilPlat
 import com.empresa.erp.domain.plataforma.acesso.perfilPermissao.repository.PerfilPlataformaPermissaoRepository;
 import com.empresa.erp.domain.plataforma.acesso.usuarioPerfil.model.UsuarioPerfilPlataformaModel;
 import com.empresa.erp.domain.plataforma.acesso.usuarioPerfil.repository.UsuarioPerfilPlataformaRepository;
+import com.empresa.erp.domain.plataforma.usuario.repository.UsuarioPlataformaRepository;
 import com.empresa.erp.domain.usuario.criacao.service.CriacaoUsuarioService;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
-import com.empresa.erp.domain.usuario.repository.UsuarioRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BootstrapServiceTest {
@@ -50,37 +42,11 @@ class BootstrapServiceTest {
             propertiesValidator;
 
     @Mock
-    private ProvisionamentoOrganizacaoService
-            provisionamentoOrganizacaoService;
-
-    @Mock
     private CriacaoUsuarioService
             criacaoUsuarioService;
 
     @Mock
-    private OrganizacaoRepository
-            organizacaoRepository;
-
-    @Mock
-    private UsuarioRepository usuarioRepository;
-
-    @Mock
-    private UsuarioOrganizacaoRepository
-            usuarioOrganizacaoRepository;
-
-    @Mock
-    private PerfilRepository perfilRepository;
-
-    @Mock
-    private PermissaoRepository permissaoRepository;
-
-    @Mock
-    private PerfilPermissaoRepository
-            perfilPermissaoRepository;
-
-    @Mock
-    private UsuarioPerfilRepository
-            usuarioPerfilRepository;
+    private UsuarioPlataformaRepository usuarioPlataformaRepository;
 
     @Mock
     private PerfilPlataformaRepository
@@ -103,8 +69,6 @@ class BootstrapServiceTest {
         properties =
                 criarProperties(
                         false,
-                        "admin.organizacao@teste.com",
-                        "Organizacao@2026",
                         "admin.plataforma@teste.com",
                         "Plataforma@2026"
                 );
@@ -125,15 +89,8 @@ class BootstrapServiceTest {
 
         verifyNoInteractions(
                 propertiesValidator,
-                provisionamentoOrganizacaoService,
                 criacaoUsuarioService,
-                organizacaoRepository,
-                usuarioRepository,
-                usuarioOrganizacaoRepository,
-                perfilRepository,
-                permissaoRepository,
-                perfilPermissaoRepository,
-                usuarioPerfilRepository,
+                usuarioPlataformaRepository,
                 perfilPlataformaRepository,
                 perfilPlataformaPermissaoRepository,
                 usuarioPerfilPlataformaRepository
@@ -157,13 +114,14 @@ class BootstrapServiceTest {
 
         verifyNoInteractions(
                 propertiesValidator,
-                provisionamentoOrganizacaoService,
-                criacaoUsuarioService,
-                permissaoRepository
+                criacaoUsuarioService
         );
 
         verify(perfilPlataformaRepository, never())
                 .save(any());
+
+        verify(perfilPlataformaPermissaoRepository, never())
+                .buscarPermissoesDeSistema(any(), any());
 
         verify(perfilPlataformaPermissaoRepository, never())
                 .saveAll(any());
@@ -189,18 +147,19 @@ class BootstrapServiceTest {
                 )
                 .hasMessage(
                         "Bootstrap nao pode continuar: "
-                                + "estado inicial do banco inconsistente"
+                                + "estado inicial da plataforma inconsistente"
                 );
 
         verifyNoInteractions(
                 propertiesValidator,
-                provisionamentoOrganizacaoService,
-                criacaoUsuarioService,
-                permissaoRepository
+                criacaoUsuarioService
         );
 
         verify(perfilPlataformaRepository, never())
                 .save(any());
+
+        verify(perfilPlataformaPermissaoRepository, never())
+                .buscarPermissoesDeSistema(any(), any());
 
         verify(perfilPlataformaPermissaoRepository, never())
                 .saveAll(any());
@@ -218,8 +177,8 @@ class BootstrapServiceTest {
 
         configurarInstalacaoVazia();
 
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        when(perfilPlataformaPermissaoRepository
+                .buscarPermissoesDeSistema(
                         EscopoPermissaoEnum.PLATAFORMA,
                         StatusEnum.ATIVO
                 )
@@ -238,10 +197,9 @@ class BootstrapServiceTest {
                 );
 
         verify(propertiesValidator)
-                .validar(properties);
+                .validarPlataforma(properties);
 
         verifyNoInteractions(
-                provisionamentoOrganizacaoService,
                 criacaoUsuarioService
         );
 
@@ -257,9 +215,9 @@ class BootstrapServiceTest {
 
     @Test
     @DisplayName(
-            "Deve provisionar instalação vazia com administradores distintos"
+            "Deve provisionar plataforma vazia sem dados empresariais"
     )
-    void deveProvisionarInstalacaoVaziaComAdministradoresDistintos() {
+    void deveProvisionarPlataformaVaziaSemDadosEmpresariais() {
         habilitarBootstrap();
 
         configurarInstalacaoVazia();
@@ -274,8 +232,8 @@ class BootstrapServiceTest {
                         PermissaoModel.class
                 );
 
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+        when(perfilPlataformaPermissaoRepository
+                .buscarPermissoesDeSistema(
                         EscopoPermissaoEnum.PLATAFORMA,
                         StatusEnum.ATIVO
                 )
@@ -286,26 +244,13 @@ class BootstrapServiceTest {
                 )
         );
 
-        var administradorOrganizacao =
-                criarUsuario(
-                        10L,
-                        "admin.organizacao@teste.com"
-                );
-
         var administradorPlataforma =
                 criarUsuario(
                         20L,
                         "admin.plataforma@teste.com"
                 );
 
-        when(criacaoUsuarioService.criar(
-                "admin.organizacao@teste.com",
-                "Organizacao@2026"
-        )).thenReturn(
-                administradorOrganizacao
-        );
-
-        when(criacaoUsuarioService.criar(
+        when(criacaoUsuarioService.criarNaPlataforma(
                 "admin.plataforma@teste.com",
                 "Plataforma@2026"
         )).thenReturn(
@@ -326,22 +271,10 @@ class BootstrapServiceTest {
                 .isTrue();
 
         verify(propertiesValidator)
-                .validar(properties);
+                .validarPlataforma(properties);
 
         verify(criacaoUsuarioService)
-                .criar(
-                        "admin.organizacao@teste.com",
-                        "Organizacao@2026"
-                );
-
-        verify(provisionamentoOrganizacaoService)
-                .provisionar(
-                        "Organização Principal",
-                        administradorOrganizacao
-                );
-
-        verify(criacaoUsuarioService)
-                .criar(
+                .criarNaPlataforma(
                         "admin.plataforma@teste.com",
                         "Plataforma@2026"
                 );
@@ -462,105 +395,10 @@ class BootstrapServiceTest {
                 );
     }
 
-    @Test
-    @DisplayName(
-            "Deve reutilizar identidade quando administradores possuem o mesmo e-mail"
-    )
-    void deveReutilizarIdentidadeQuandoAdministradoresPossuemOMesmoEmail() {
-        properties =
-                criarProperties(
-                        true,
-                        "ADMIN@TESTE.COM",
-                        "Identidade@2026",
-                        "admin@teste.com",
-                        "Identidade@2026"
-                );
-
-        criarService();
-
-        configurarInstalacaoVazia();
-
-        var permissao =
-                org.mockito.Mockito.mock(
-                        PermissaoModel.class
-                );
-
-        when(permissaoRepository
-                .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
-                        EscopoPermissaoEnum.PLATAFORMA,
-                        StatusEnum.ATIVO
-                )
-        ).thenReturn(
-                List.of(permissao)
-        );
-
-        var administradorCompartilhado =
-                criarUsuario(
-                        10L,
-                        "admin@teste.com"
-                );
-
-        when(criacaoUsuarioService.criar(
-                "ADMIN@TESTE.COM",
-                "Identidade@2026"
-        )).thenReturn(
-                administradorCompartilhado
-        );
-
-        when(perfilPlataformaRepository.save(
-                any(PerfilPlataformaModel.class)
-        )).thenAnswer(
-                invocacao ->
-                        invocacao.getArgument(0)
-        );
-
-        assertThatCode(
-                () -> service.provisionar()
-        ).doesNotThrowAnyException();
-
-        verify(criacaoUsuarioService)
-                .criar(
-                        "ADMIN@TESTE.COM",
-                        "Identidade@2026"
-                );
-
-        verify(criacaoUsuarioService, never())
-                .criar(
-                        "admin@teste.com",
-                        "Identidade@2026"
-                );
-
-        verify(provisionamentoOrganizacaoService)
-                .provisionar(
-                        "Organização Principal",
-                        administradorCompartilhado
-                );
-
-        var usuarioPerfilCaptor =
-                ArgumentCaptor.forClass(
-                        UsuarioPerfilPlataformaModel.class
-                );
-
-        verify(usuarioPerfilPlataformaRepository)
-                .save(
-                        usuarioPerfilCaptor.capture()
-                );
-
-        assertThat(
-                usuarioPerfilCaptor
-                        .getValue()
-                        .getUsuario()
-        ).isSameAs(
-                administradorCompartilhado
-        );
-    }
-
     private void habilitarBootstrap() {
         properties =
                 criarProperties(
                         true,
-                        "admin.organizacao@teste.com",
-                        "Organizacao@2026",
                         "admin.plataforma@teste.com",
                         "Plataforma@2026"
                 );
@@ -569,22 +407,7 @@ class BootstrapServiceTest {
     }
 
     private void configurarInstalacaoVazia() {
-        when(organizacaoRepository.count())
-                .thenReturn(0L);
-
-        when(usuarioRepository.count())
-                .thenReturn(0L);
-
-        when(usuarioOrganizacaoRepository.count())
-                .thenReturn(0L);
-
-        when(perfilRepository.count())
-                .thenReturn(0L);
-
-        when(perfilPermissaoRepository.count())
-                .thenReturn(0L);
-
-        when(usuarioPerfilRepository.count())
+        when(usuarioPlataformaRepository.count())
                 .thenReturn(0L);
 
         when(perfilPlataformaRepository.count())
@@ -598,22 +421,7 @@ class BootstrapServiceTest {
     }
 
     private void configurarInstalacaoCompleta() {
-        when(organizacaoRepository.count())
-                .thenReturn(1L);
-
-        when(usuarioRepository.count())
-                .thenReturn(1L);
-
-        when(usuarioOrganizacaoRepository.count())
-                .thenReturn(1L);
-
-        when(perfilRepository.count())
-                .thenReturn(1L);
-
-        when(perfilPermissaoRepository.count())
-                .thenReturn(1L);
-
-        when(usuarioPerfilRepository.count())
+        when(usuarioPlataformaRepository.count())
                 .thenReturn(1L);
 
         when(perfilPlataformaRepository.count())
@@ -627,23 +435,8 @@ class BootstrapServiceTest {
     }
 
     private void configurarInstalacaoParcial() {
-        when(organizacaoRepository.count())
+        when(usuarioPlataformaRepository.count())
                 .thenReturn(1L);
-
-        when(usuarioRepository.count())
-                .thenReturn(0L);
-
-        when(usuarioOrganizacaoRepository.count())
-                .thenReturn(0L);
-
-        when(perfilRepository.count())
-                .thenReturn(0L);
-
-        when(perfilPermissaoRepository.count())
-                .thenReturn(0L);
-
-        when(usuarioPerfilRepository.count())
-                .thenReturn(0L);
 
         when(perfilPlataformaRepository.count())
                 .thenReturn(0L);
@@ -660,15 +453,8 @@ class BootstrapServiceTest {
                 new BootstrapService(
                         properties,
                         propertiesValidator,
-                        provisionamentoOrganizacaoService,
                         criacaoUsuarioService,
-                        organizacaoRepository,
-                        usuarioRepository,
-                        usuarioOrganizacaoRepository,
-                        perfilRepository,
-                        permissaoRepository,
-                        perfilPermissaoRepository,
-                        usuarioPerfilRepository,
+                        usuarioPlataformaRepository,
                         perfilPlataformaRepository,
                         perfilPlataformaPermissaoRepository,
                         usuarioPerfilPlataformaRepository
@@ -677,16 +463,14 @@ class BootstrapServiceTest {
 
     private BootstrapProperties criarProperties(
             boolean enabled,
-            String emailAdministradorOrganizacao,
-            String senhaAdministradorOrganizacao,
             String emailAdministradorPlataforma,
             String senhaAdministradorPlataforma
     ) {
         return new BootstrapProperties(
                 enabled,
-                "Organização Principal",
-                emailAdministradorOrganizacao,
-                senhaAdministradorOrganizacao,
+                null,
+                null,
+                null,
                 emailAdministradorPlataforma,
                 senhaAdministradorPlataforma
         );

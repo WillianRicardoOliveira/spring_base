@@ -11,10 +11,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.auditoria.AuditoriaConfig;
@@ -22,6 +27,7 @@ import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.model.UsuarioAutenticado;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
 import com.empresa.erp.domain.base.model.StatusEnum;
+import com.empresa.erp.domain.estoque.repository.MovimentoEstoqueRepository;
 import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
 import com.empresa.erp.domain.cadastro.produto.record.AtualizaProdutoRecord;
 import com.empresa.erp.domain.cadastro.produto.repository.ProdutoRepository;
@@ -45,8 +51,16 @@ import jakarta.persistence.EntityManager;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.bootstrap.enabled=false"
 })
-@Import(AuditoriaConfig.class)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ContextConfiguration(classes = ProdutoAuditoriaTest.JpaH2.class)
 class ProdutoAuditoriaTest {
+
+    @Configuration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {ProdutoModel.class, OrganizacaoModel.class, UnidadeMedidaModel.class})
+    @EnableJpaRepositories(basePackageClasses = {ProdutoRepository.class, OrganizacaoRepository.class})
+    @Import(AuditoriaConfig.class)
+    static class JpaH2 {
+    }
 
     @Autowired ProdutoRepository repository;
     @Autowired OrganizacaoRepository organizacaoRepository;
@@ -73,7 +87,7 @@ class ProdutoAuditoriaTest {
         contexto.definir(organizacao.getId());
         var service = new ProdutoService(repository, mock(ProdutoSequenciaService.class),
                 organizacaoRepository, contexto, mock(UsuarioLogadoService.class),
-                mock(UnidadeMedidaService.class));
+                mock(UnidadeMedidaService.class), mock(MovimentoEstoqueRepository.class));
 
         autenticar(20L);
         var resposta = service.atualizar(new AtualizaProdutoRecord(

@@ -37,7 +37,7 @@ public class EstabelecimentoService {
     private final UsuarioLogadoService usuarioLogadoService;
     private final ContextoOrganizacao contextoOrganizacao;
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public EstabelecimentoModel cadastrar(EstabelecimentoRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
 
@@ -83,7 +83,7 @@ public class EstabelecimentoService {
         return repository.save(estabelecimento);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaEstabelecimentoRecord> listar(
             Pageable paginacao,
             Long idEmpresa,
@@ -137,14 +137,14 @@ public class EstabelecimentoService {
                 .map(ListaEstabelecimentoRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheEstabelecimentoRecord detalhar(Long id) {
         return new DetalheEstabelecimentoRecord(
                 buscarEstabelecimentoAtivo(id)
         );
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheEstabelecimentoRecord atualizar(
             AtualizaEstabelecimentoRecord dados
     ) {
@@ -189,7 +189,7 @@ public class EstabelecimentoService {
         return new DetalheEstabelecimentoRecord(estabelecimento);
     }
 
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         EstabelecimentoModel estabelecimento =
                 buscarEstabelecimentoAtivo(id);

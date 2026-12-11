@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia.Origem;
+import com.empresa.erp.domain.plataforma.usuario.repository.UsuarioPlataformaRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.repository.UsuarioRepository;
@@ -21,7 +25,24 @@ class UsuarioAutenticadoServiceTest {
     @Mock
     private UsuarioRepository usuarioRepository;
 
-    @InjectMocks
+    @Mock
+    private ContextoOrigemPersistencia contexto;
+
+    @Mock
+    private UsuarioPlataformaRepository usuariosPlataforma;
+
+    @Mock
+    private PlatformTransactionManager plataforma;
+
+    @Mock
+    private PlatformTransactionManager tenant;
+
+    @BeforeEach
+    void configurar() {
+        when(contexto.getOrigem()).thenReturn(Origem.TENANT);
+        service = new UsuarioAutenticadoService(contexto, usuariosPlataforma, usuarioRepository, plataforma, tenant);
+    }
+
     private UsuarioAutenticadoService service;
 
     @Test

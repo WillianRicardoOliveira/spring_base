@@ -16,14 +16,13 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(propagation = Propagation.MANDATORY)
+@Transactional(transactionManager = "tenantTransactionManager", propagation = Propagation.MANDATORY)
 public class ProtecaoAdministradorOrganizacaoService {
 
     private final OrganizacaoRepository organizacaoRepository;
 
     private final UsuarioPerfilRepository usuarioPerfilRepository;
 
-    @Transactional(transactionManager = "tenantTransactionManager", propagation = Propagation.MANDATORY)
     public void validarInativacaoUsuario(
             UsuarioOrganizacaoModel vinculo,
             Long idOrganizacao

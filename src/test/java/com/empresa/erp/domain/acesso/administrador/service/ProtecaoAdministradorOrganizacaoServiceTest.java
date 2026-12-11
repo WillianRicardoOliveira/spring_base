@@ -259,6 +259,7 @@ class ProtecaoAdministradorOrganizacaoServiceTest {
             "Deve ignorar remoção de perfil que não é administrador"
     )
     void deveIgnorarRemocaoDePerfilQueNaoEAdministrador() {
+        var organizacao = criarOrganizacao();
         var perfil =
                 org.mockito.Mockito.mock(
                         PerfilModel.class
@@ -266,10 +267,11 @@ class ProtecaoAdministradorOrganizacaoServiceTest {
 
         when(perfil.isAdministradorSistema())
                 .thenReturn(false);
+        when(perfil.getOrganizacao()).thenReturn(organizacao);
 
         var usuarioPerfil =
                 new UsuarioPerfilModel(
-                        null,
+                        criarVinculo(organizacao),
                         perfil
                 );
 

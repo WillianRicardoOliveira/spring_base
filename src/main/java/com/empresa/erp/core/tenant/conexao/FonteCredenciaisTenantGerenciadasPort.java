@@ -7,6 +7,7 @@ public interface FonteCredenciaisTenantGerenciadasPort {
     ResolvedorCredencialBancoTenantPort obter(Escopo escopo);
 
     enum Escopo {
-        RUNTIME, OBSERVACAO, REVOGACAO, REATIVACAO
+        RUNTIME, OBSERVACAO, REVOGACAO, REATIVACAO, CRIACAO, MIGRACAO, REGISTRO_CONVITE, FLUXO_CONVITE,
+        ADMINISTRACAO, RESTAURACAO
     }
 }

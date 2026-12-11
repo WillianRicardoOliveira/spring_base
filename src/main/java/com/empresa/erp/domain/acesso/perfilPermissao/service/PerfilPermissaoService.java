@@ -49,7 +49,7 @@ public class PerfilPermissaoService {
     private final CompatibilidadePermissaoAbrangenciaService
             compatibilidadePermissaoAbrangenciaService;
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = "tenantTransactionManager", isolation = Isolation.READ_COMMITTED)
     public PerfilPermissaoModel cadastrar(
             PerfilPermissaoRecord dados
     ) {
@@ -115,7 +115,7 @@ public class PerfilPermissaoService {
         return repository.save(perfilPermissao);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaPerfilPermissaoRecord> listarPorPerfil(
             Pageable paginacao,
             Long idPerfil
@@ -140,7 +140,7 @@ public class PerfilPermissaoService {
                 .map(ListaPerfilPermissaoRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalhePerfilPermissaoRecord detalhar(
             Long id
     ) {
@@ -152,7 +152,7 @@ public class PerfilPermissaoService {
         );
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = "tenantTransactionManager", isolation = Isolation.READ_COMMITTED)
     public void excluir(Long id) {
         efetivarExclusao(id);
     }

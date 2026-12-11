@@ -28,7 +28,7 @@ public class ContextoOrganizacaoService {
     private final UsuarioLogadoService
             usuarioLogadoService;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public void definir(Long idOrganizacao) {
         validarId(idOrganizacao);
 

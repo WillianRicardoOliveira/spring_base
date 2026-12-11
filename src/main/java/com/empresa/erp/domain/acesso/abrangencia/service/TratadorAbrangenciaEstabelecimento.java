@@ -34,7 +34,7 @@ public class TratadorAbrangenciaEstabelecimento
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public void validarAlvo(
             ReferenciaAbrangencia referencia
     ) {

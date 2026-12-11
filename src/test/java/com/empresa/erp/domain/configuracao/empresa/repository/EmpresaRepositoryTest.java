@@ -6,6 +6,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.EmbeddedDatabaseConnection;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.data.domain.PageRequest;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
@@ -19,7 +25,15 @@ import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
+@AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
+@ContextConfiguration(classes = EmpresaRepositoryTest.JpaH2.class)
 class EmpresaRepositoryTest {
+
+    @Configuration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {EmpresaModel.class, OrganizacaoModel.class})
+    @EnableJpaRepositories(basePackageClasses = {EmpresaRepository.class, OrganizacaoRepository.class})
+    static class JpaH2 {
+    }
 
     @Autowired
     private EmpresaRepository repository;

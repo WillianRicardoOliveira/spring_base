@@ -26,5 +26,5 @@ CREATE TABLE tenant_reativacao (
     CONSTRAINT fk_tr_localizacao FOREIGN KEY (tenant_id, localizacao_id)
         REFERENCES localizacao_banco_tenant (tenant_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_tr_solicitante FOREIGN KEY (solicitado_por) REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_tr_confirmador FOREIGN KEY (confirmado_por) REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+    CONSTRAINT fk_tr_confirmador FOREIGN KEY (confirmado_por) REFERENCES usuario (id)
 ) ENGINE=InnoDB;

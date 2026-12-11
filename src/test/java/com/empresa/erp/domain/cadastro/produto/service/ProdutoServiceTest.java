@@ -33,6 +33,7 @@ import com.empresa.erp.domain.cadastro.produto.record.ProdutoRecord;
 import com.empresa.erp.domain.cadastro.produto.repository.ProdutoRepository;
 import com.empresa.erp.domain.cadastro.unidademedida.model.UnidadeMedidaModel;
 import com.empresa.erp.domain.cadastro.unidademedida.service.UnidadeMedidaService;
+import com.empresa.erp.domain.estoque.repository.MovimentoEstoqueRepository;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
@@ -49,6 +50,7 @@ class ProdutoServiceTest {
     @Mock ContextoOrganizacao contextoOrganizacao;
     @Mock UsuarioLogadoService usuarioLogadoService;
     @Mock UnidadeMedidaService unidadeMedidaService;
+    @Mock MovimentoEstoqueRepository movimentosEstoque;
     @InjectMocks ProdutoService service;
 
     private final PageRequest pagina = PageRequest.of(0, 10);
@@ -196,6 +198,22 @@ class ProdutoServiceTest {
         assertThat(detalhe.descricaoUnidadeMedida()).isEqualTo(novaUnidade.getDescricao());
         verify(unidadeMedidaService).buscarParaAssociacao(12L);
         verify(repository).flush();
+    }
+
+    @Test
+    void recusaTrocaDeUnidadeQuandoProdutoTemMovimentacao() {
+        when(repository.buscarParaAtualizacao(3L, 7L, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(produto));
+        when(movimentosEstoque.existsByIdOrganizacaoAndIdProduto(7L, 3L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.atualizar(new AtualizaProdutoRecord(3L, "Motor novo", null, 12L)))
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessageContaining("apos movimentacao de estoque");
+
+        assertThat(produto.getNome()).isEqualTo("Motor");
+        assertThat(produto.getUnidadeMedida()).isSameAs(unidadeMedida);
+        verifyNoInteractions(unidadeMedidaService);
+        verify(repository, never()).flush();
     }
 
     @Test

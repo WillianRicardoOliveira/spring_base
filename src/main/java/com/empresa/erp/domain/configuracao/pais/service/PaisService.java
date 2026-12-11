@@ -22,7 +22,7 @@ public class PaisService {
     private final PaisTipoDocumentoFiscalRepository
             paisTipoDocumentoFiscalRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<ListaPaisRecord> listar() {
         return repository
                 .findAllByStatusOrderByNomeAsc(
@@ -33,7 +33,7 @@ public class PaisService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<ListaTipoDocumentoFiscalRecord>
             listarTiposDocumentoFiscal(
                     String codigoPais

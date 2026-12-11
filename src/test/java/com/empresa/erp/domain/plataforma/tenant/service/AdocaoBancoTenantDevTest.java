@@ -120,6 +120,7 @@ class AdocaoBancoTenantDevTest {
         assertEquals(2L, primeira.geracao());
         assertEquals(primeira, operacoes.reservarDespachoAdocao(alvo, posse, revisao, 1, instancia, "erp_dpt_dev_a").orElseThrow());
         verify(sessao, times(1)).persist(any());
+        verify(escopo, atLeastOnce()).setParameter("id", 1L);
     }
 
     @Test
@@ -159,6 +160,16 @@ class AdocaoBancoTenantDevTest {
         when(associacoes.associar(sessao, 3, 3)).thenReturn(AssociacaoOperadorTenantService.Resultado.ASSOCIADO);
         comando.atribuirEAssociar(sessao);
         verify(associacoes).associar(sessao, 3, 3);
+    }
+
+    @Test
+    void checkpointInvalidoNaoReabrePrazoNemAlteraOperacao() {
+        var sessao = mock(EntityManager.class);
+        var repositorio = new OperacaoProvisionamentoTenantPlataformaRepository();
+        assertThrows(IllegalStateException.class, () -> repositorio.prepararCheckpointAdocaoDev(sessao, 9));
+        assertThrows(IllegalStateException.class,
+                () -> repositorio.confirmarCheckpointAdocaoDev(sessao, null, 3, () -> false));
+        verifyNoInteractions(sessao);
     }
 
     private static MockEnvironment ambienteDev() {

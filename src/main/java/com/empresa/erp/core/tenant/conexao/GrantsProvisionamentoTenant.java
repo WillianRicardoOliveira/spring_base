@@ -46,6 +46,10 @@ public final class GrantsProvisionamentoTenant {
             "tenant_atribuicao_autoridade", "tenant_associacao_operador", "tenant_retirada_operador",
             "tenant_encerramento_evento", "tenant_manutencao_evento", "tenant_auditoria_consulta_evento",
             "tenant_auditoria_preservacao_evento", "tenant_auditoria_escopo_evento");
+    private static final Map<String, Set<String>> TABELAS_OPERACIONAIS = Map.of(
+            "tenant", Set.of("SELECT", "UPDATE (acesso_habilitado)", "UPDATE (estado_ciclo_vida)",
+                    "UPDATE (acesso_habilitado, estado_ciclo_vida)"),
+            "usuario_login_tentativa_reserva", Set.of("SELECT", "INSERT", "DELETE"));
     private static final Map<String, Set<String>> CHECKPOINTS = Map.of(
             "tenant_provisionamento_operacao", Set.of("SELECT", "INSERT",
                     "UPDATE (atualizado_em, encerrado_em, estado, etapa, execucao_expira_em, executor_id, geracao_execucao, "
@@ -105,9 +109,12 @@ public final class GrantsProvisionamentoTenant {
                 if (!CHECKPOINTS.get(item.getKey()).containsAll(item.getValue())) {
                     return false;
                 }
-            } else if (item.getValue().stream().anyMatch(p -> !Set.of("SELECT", "INSERT", "UPDATE", "DELETE").contains(p)
-                    && !p.matches("UPDATE \\([a-z0-9_]+(?:, [a-z0-9_]+)*\\)"))) {
-                // Não admite DDL ou delegação em nenhuma tabela da conta.
+            } else if (TABELAS_OPERACIONAIS.containsKey(item.getKey())) {
+                if (!TABELAS_OPERACIONAIS.get(item.getKey()).containsAll(item.getValue())) {
+                    return false;
+                }
+            } else {
+                // Tabela sem classificação explícita não pode receber privilégios do runtime.
                 return false;
             }
         }

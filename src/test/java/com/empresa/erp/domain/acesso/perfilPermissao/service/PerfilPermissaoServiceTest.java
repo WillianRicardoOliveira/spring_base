@@ -24,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
+import com.empresa.erp.domain.acesso.abrangencia.service.CompatibilidadePermissaoAbrangenciaService;
 import com.empresa.erp.domain.acesso.perfil.model.PerfilModel;
 import com.empresa.erp.domain.acesso.perfil.record.PerfilRecord;
 import com.empresa.erp.domain.acesso.perfil.repository.PerfilRepository;
@@ -55,6 +56,9 @@ class PerfilPermissaoServiceTest {
 
     @Mock
     private ContextoOrganizacao contextoOrganizacao;
+
+    @Mock
+    private CompatibilidadePermissaoAbrangenciaService compatibilidadePermissaoAbrangenciaService;
 
     @InjectMocks
     private PerfilPermissaoService service;

@@ -24,7 +24,7 @@ public class PermissaoService {
 
     private final PermissaoRepository repository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaPermissaoRecord> listar(
             Pageable paginacao,
             String filtro
@@ -49,7 +49,7 @@ public class PermissaoService {
                 .map(ListaPermissaoRecord::new);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalhePermissaoRecord detalhar(Long id) {
         PermissaoModel permissao = repository
                 .findByIdAndEscopoAndStatus(

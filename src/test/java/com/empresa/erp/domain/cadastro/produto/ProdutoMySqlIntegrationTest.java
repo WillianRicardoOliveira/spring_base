@@ -100,7 +100,7 @@ class ProdutoMySqlIntegrationTest {
             return factory;
         }
 
-        @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory) {
+        @Bean({"transactionManager", "tenantTransactionManager"}) PlatformTransactionManager transactionManager(EntityManagerFactory factory) {
             return new JpaTransactionManager(factory);
         }
 

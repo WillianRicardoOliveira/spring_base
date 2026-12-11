@@ -47,6 +47,34 @@ class BootstrapPropertiesValidatorTest {
     }
 
     @Test
+    void deveAceitarCredenciaisDaPlataformaSemDadosEmpresariais() {
+        var properties = new BootstrapProperties(
+                true, null, null, null, "admin.plataforma@teste.com", "Plataforma@2026");
+
+        assertThatCode(() -> propertiesValidator.validarPlataforma(properties))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void deveRejeitarCredenciaisAusentesDaPlataforma() {
+        var properties = new BootstrapProperties(true, null, null, null, null, null);
+
+        assertThatThrownBy(() -> propertiesValidator.validarPlataforma(properties))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Configuracao de bootstrap invalida: e-mail ou senha do administrador da plataforma invalidos");
+    }
+
+    @Test
+    void deveRejeitarEmailInvalidoDaPlataformaSemDadosEmpresariais() {
+        var properties = new BootstrapProperties(
+                true, null, null, null, "email-invalido", "Plataforma@2026");
+
+        assertThatThrownBy(() -> propertiesValidator.validarPlataforma(properties))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Configuracao de bootstrap invalida: e-mail ou senha do administrador da plataforma invalidos");
+    }
+
+    @Test
     @DisplayName(
             "Deve ignorar validação quando bootstrap está desabilitado"
     )

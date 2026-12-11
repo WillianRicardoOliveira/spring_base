@@ -37,7 +37,7 @@ public class UnidadeMedidaService {
      *         o contexto organizacional não estiver definido ou a unidade
      *         não estiver disponível na organização atual
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public UnidadeMedidaModel buscarParaAssociacao(Long id) {
         if (id == null || id <= 0) {
             throw new ValidacaoException("Unidade de Medida obrigatoria ou identificador invalido.");
@@ -53,7 +53,7 @@ public class UnidadeMedidaService {
      *
      * @return unidades disponíveis, ordenadas por código
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<ListaUnidadeMedidaRecord> listar() {
         return repository.findAllByOrganizacaoIdAndStatusOrderByCodigoAsc(
                 contextoOrganizacao.getIdOrganizacao(), StatusEnum.ATIVO)

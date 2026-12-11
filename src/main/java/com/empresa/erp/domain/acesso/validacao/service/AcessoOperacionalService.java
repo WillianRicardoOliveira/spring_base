@@ -30,7 +30,7 @@ public class AcessoOperacionalService {
     private final UsuarioEstabelecimentoRepository
             usuarioEstabelecimentoRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public EmpresaModel validarEmpresa(Long idEmpresa) {
         validarId(idEmpresa, "Empresa invalida.");
 
@@ -47,7 +47,7 @@ public class AcessoOperacionalService {
      * Não autoriza o solicitante a administrar esse usuário.
      * Essa autorização deve ocorrer no fluxo chamador.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public EmpresaModel validarEmpresaParaUsuario(
             Long idUsuario,
             Long idEmpresa
@@ -73,7 +73,7 @@ public class AcessoOperacionalService {
         return empresa;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public EstabelecimentoModel validarEstabelecimento(
             Long idEmpresa,
             Long idEstabelecimento
@@ -95,7 +95,7 @@ public class AcessoOperacionalService {
      * Exige acesso à empresa e respeita todosEstabelecimentos.
      * Não autoriza o solicitante a administrar esse usuário.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public EstabelecimentoModel validarEstabelecimentoParaUsuario(
             Long idUsuario,
             Long idEmpresa,

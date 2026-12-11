@@ -50,6 +50,19 @@ public interface ProdutoRepository extends JpaRepository<ProdutoModel, Long> {
             @Param("nome") String nome, Pageable paginacao);
 
     /**
+     * Pesquisa produtos ativos com estoque habilitado na organização.
+     */
+    @Query("""
+            SELECT produto FROM ProdutoModel produto
+            WHERE produto.organizacao.id = :idOrganizacao
+              AND produto.status = com.empresa.erp.domain.base.model.StatusEnum.ATIVO
+              AND produto.estocavel = true
+              AND (produto.codigo = :codigo OR LOWER(produto.nome) LIKE LOWER(:nome) ESCAPE '!')
+            """)
+    Page<ProdutoModel> pesquisarEstocaveis(@Param("idOrganizacao") Long idOrganizacao,
+            @Param("codigo") Long codigo, @Param("nome") String nome, Pageable paginacao);
+
+    /**
      * Consulta um produto pelo identificador, organização e situação.
      *
      * @param id identificador do produto

@@ -41,7 +41,7 @@ public class MarcaService {
      * @return Dados persistidos, incluindo situação e auditoria.
      * @throws ValidacaoException Se o contexto organizacional for inválido ou o nome já estiver em uso na organização.
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheMarcaRecord cadastrar(MarcaRecord dados) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
         String nome = dados.nome();
@@ -59,7 +59,7 @@ public class MarcaService {
      * @param status - Situação obrigatória: ATIVO, INATIVO ou REMOVIDO.
      * @return Página de Marcas correspondentes.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public Page<ListaMarcaRecord> listar(Pageable paginacao, String filtro, StatusEnum status) {
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();        
         if (filtro == null || filtro.isBlank()) {
@@ -76,7 +76,7 @@ public class MarcaService {
      * @return Dados da Marca, incluindo situação e auditoria.
      * @throws ValidacaoException Se o contexto organizacional for inválido ou a Marca não for encontrada na organização atual.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public DetalheMarcaRecord detalhar(Long id) {
         MarcaModel marca = repository.findByIdAndOrganizacaoId(id, contextoOrganizacao.getIdOrganizacao()).orElseThrow(this::naoEncontrada);
         return new DetalheMarcaRecord(marca);
@@ -89,7 +89,7 @@ public class MarcaService {
      * @return Dados atualizados, incluindo situação e auditoria.
      * @throws ValidacaoException Se o contexto organizacional for inválido, a Marca não for encontrada na organização atual, estiver REMOVIDA ou o nome já estiver em uso.
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheMarcaRecord atualizar(AtualizaMarcaRecord dados) {
         MarcaModel marca = buscarParaAtualizacao(dados.id());
         if (marca.getStatus() == StatusEnum.REMOVIDO) {
@@ -109,7 +109,7 @@ public class MarcaService {
      * @return Dados atualizados, incluindo situação e auditoria.
      * @throws ValidacaoException Se o contexto organizacional for inválido, a Marca não for encontrada na organização atual ou não estiver ATIVA.
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheMarcaRecord inativar(Long id) {
         MarcaModel marca = buscarParaAtualizacao(id);
         if (marca.getStatus() != StatusEnum.ATIVO) {
@@ -127,7 +127,7 @@ public class MarcaService {
      * @return Dados atualizados, incluindo situação e auditoria.
      * @throws ValidacaoException Se o contexto organizacional for inválido, a Marca não for encontrada na organização atual ou não estiver INATIVA.
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public DetalheMarcaRecord reativar(Long id) {
         MarcaModel marca = buscarParaAtualizacao(id);
         if (marca.getStatus() != StatusEnum.INATIVO) {
@@ -146,7 +146,7 @@ public class MarcaService {
      * @param id - Identificador da Marca.
      * @throws ValidacaoException Se o contexto organizacional ou o usuário autenticado forem inválidos, a Marca não for encontrada na organização atual ou já estiver REMOVIDA.
      */
-    @Transactional
+    @Transactional(transactionManager = "tenantTransactionManager")
     public void excluir(Long id) {
         MarcaModel marca = buscarParaAtualizacao(id);
         if (marca.getStatus() == StatusEnum.REMOVIDO) {
@@ -160,7 +160,7 @@ public class MarcaService {
      *
      * @return Lista de Marcas disponíveis ou lista vazia quando não encontradas.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "tenantTransactionManager", readOnly = true)
     public List<ListaMarcaRecord> listarOpcoes() {
         return repository.findAllByOrganizacaoIdAndStatus(contextoOrganizacao.getIdOrganizacao(), StatusEnum.ATIVO).stream().map(ListaMarcaRecord::new).toList();
     }

@@ -49,7 +49,7 @@ class ConfiguracaoPersistenciaEmpresarialTest {
         assertThat(scanner.findCandidateComponents(ConfiguracaoPersistenciaEmpresarial.class.getPackageName()))
                 .extracting(BeanDefinition::getBeanClassName)
                 .doesNotContain(ConfiguracaoPersistenciaEmpresarial.class.getName(),
-                        ConfiguracaoPersistenciaEmpresarial.CredenciaisDpapiDesenvolvimento.class.getName(),
+                        CredenciaisDpapiDesenvolvimento.class.getName(),
                         ConfiguracaoGerenciadorPoolsTenant.class.getName());
 
         new ApplicationContextRunner().run(contexto -> assertThat(contexto)
@@ -164,7 +164,7 @@ class ConfiguracaoPersistenciaEmpresarialTest {
         return new ApplicationContextRunner()
                 .withInitializer(contexto -> contexto.getEnvironment().setActiveProfiles(
                         perfis.isEmpty() ? new String[0] : perfis.split(",")))
-                .withUserConfiguration(ConfiguracaoPersistenciaEmpresarial.CredenciaisDpapiDesenvolvimento.class);
+                .withUserConfiguration(CredenciaisDpapiDesenvolvimento.class);
     }
 
     private static String[] propriedades(String truststore) {

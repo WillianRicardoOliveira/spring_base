@@ -1,13 +1,18 @@
 package com.empresa.erp.domain.plataforma.tenant.service;
 
 import java.nio.ByteBuffer;
+import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
 import com.empresa.erp.domain.plataforma.tenant.service.AutorizacaoConsultaAuditoriaTenant.Trilha;
+import com.empresa.erp.domain.plataforma.tenant.service.EvidenciaInventarioRetencaoAuditoriaTenantPort.Alvo;
+import com.empresa.erp.domain.plataforma.tenant.service.EvidenciaInventarioRetencaoAuditoriaTenantPort.Evidencia;
 import com.empresa.erp.domain.plataforma.tenant.service.PoliticaRetencaoAuditoriaTenant.Preservacao;
 
 import jakarta.persistence.EntityManager;
@@ -22,11 +27,19 @@ public class RegistroPreservacaoAuditoriaTenant {
     enum Motivo { INVESTIGACAO, INCIDENTE, AUDITORIA, OBRIGACAO }
 
     private final ContextoOrigemPersistencia origem;
+    private final Map<PoliticaRetencaoAuditoriaTenant.Classe, PoliticaRetencaoAuditoriaTenant.PrazoAprovado>
+            politicasRetencao;
+    private final ObjectProvider<EvidenciaInventarioRetencaoAuditoriaTenantPort> evidenciasRetencao;
     @PersistenceContext(unitName = "plataforma")
     private EntityManager central;
 
-    public RegistroPreservacaoAuditoriaTenant(ContextoOrigemPersistencia origem) {
+    public RegistroPreservacaoAuditoriaTenant(ContextoOrigemPersistencia origem,
+            @Qualifier("politicasRetencaoAuditoriaTenant") Map<PoliticaRetencaoAuditoriaTenant.Classe,
+                    PoliticaRetencaoAuditoriaTenant.PrazoAprovado> politicasRetencao,
+            ObjectProvider<EvidenciaInventarioRetencaoAuditoriaTenantPort> evidenciasRetencao) {
         this.origem = origem;
+        this.politicasRetencao = Map.copyOf(politicasRetencao);
+        this.evidenciasRetencao = evidenciasRetencao;
     }
 
     boolean abrir(UUID id, long tenant, Trilha trilha, Motivo motivo, UUID referencia) {
@@ -73,17 +86,25 @@ public class RegistroPreservacaoAuditoriaTenant {
     }
 
     PoliticaRetencaoAuditoriaTenant.Resultado avaliarRetencao(long tenant, PoliticaRetencaoAuditoriaTenant.Classe classe,
-            java.util.Map<PoliticaRetencaoAuditoriaTenant.Classe, PoliticaRetencaoAuditoriaTenant.PrazoAprovado> politicas,
-            java.time.Instant ocorrido, java.time.Instant marcoAlternativo, java.time.Instant agora,
-            boolean inventarioConfirmado, Preservacao preservacaoAutenticada) {
-        Preservacao local = consultarContencaoLocal(tenant, classe == null ? null : classe.trilha());
+            java.time.Instant ocorrido, java.time.Instant marcoAlternativo, java.time.Instant agora) {
         if (tenant <= 0 || classe == null || classe.trilha() == null || classe.meio() == null) {
             return PoliticaRetencaoAuditoriaTenant.Resultado.POLITICA_INCOMPLETA;
         }
-        Preservacao efetiva = local == Preservacao.ATIVA || preservacaoAutenticada == Preservacao.ATIVA
-                ? Preservacao.ATIVA : preservacaoAutenticada;
-        return PoliticaRetencaoAuditoriaTenant.avaliar(politicas, classe, ocorrido, marcoAlternativo, agora,
-                inventarioConfirmado, efetiva);
+        Preservacao local = consultarContencaoLocal(tenant, classe.trilha());
+        if (local == Preservacao.ATIVA) {
+            return PoliticaRetencaoAuditoriaTenant.Resultado.PRESERVACAO_OBRIGATORIA;
+        }
+        EvidenciaInventarioRetencaoAuditoriaTenantPort fonte = evidenciasRetencao.getIfAvailable();
+        if (fonte == null) {
+            return PoliticaRetencaoAuditoriaTenant.Resultado.POLITICA_INCOMPLETA;
+        }
+        Alvo alvo = new Alvo(tenant, classe);
+        Evidencia evidencia = fonte.verificar(alvo);
+        if (evidencia == null || !alvo.equals(evidencia.alvo())) {
+            return PoliticaRetencaoAuditoriaTenant.Resultado.POLITICA_INCOMPLETA;
+        }
+        return PoliticaRetencaoAuditoriaTenant.avaliar(politicasRetencao, classe, ocorrido, marcoAlternativo, agora,
+                evidencia.inventarioCompleto(), evidencia.preservacao());
     }
 
     static Preservacao avaliarOrdens(boolean inventarioCompletoAutenticado, boolean ordemAtiva) {

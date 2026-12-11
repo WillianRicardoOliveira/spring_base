@@ -65,13 +65,13 @@ final class CredenciaisProvisionamentoMySql {
         this.parametros = parametros;
         this.migration = migration;
         this.runtime = runtime;
-        this.usuarioCriacao = usuario(contaCriacao);
+        this.usuarioCriacao = contaCriacao == null ? null : usuario(contaCriacao);
         this.vagas = new Semaphore(concorrencia);
         this.grantsRuntimeFinal = MatrizGrantsRuntimeTenant.grants(diarioVinculos, diarioSessoes, resetSenha);
     }
 
     MigradorProvisionamentoTenantMySql migrador(int concorrencia) {
-        return new MigradorProvisionamentoTenantMySql(politica, parametros, migration, concorrencia);
+        return migration == null ? null : new MigradorProvisionamentoTenantMySql(politica, parametros, migration, concorrencia);
     }
 
     boolean confirmar(MetadadosConexaoTenant alvo, Evidencia prova, long expira, boolean finalizacao) {
@@ -129,6 +129,52 @@ final class CredenciaisProvisionamentoMySql {
 
     boolean consultarRuntime(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
             BooleanSupplier vigente, int limiteFisico, boolean finalizacao, ConsultaRuntime consulta) {
+        return consultarRuntime(alvo, prova, expira, vigente, limiteFisico, finalizacao, false, false, consulta);
+    }
+
+    boolean consultarRuntimeAdocao(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
+            BooleanSupplier vigente, ConsultaRuntime consulta) {
+        return consultarRuntimeAdocao(alvo, prova, expira, vigente, false, consulta);
+    }
+
+    boolean consultarRuntimeAdocao(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
+            BooleanSupplier vigente, boolean runtimeRestrito, ConsultaRuntime consulta) {
+        return consultarRuntimeAdocao(alvo, prova, expira, vigente, runtimeRestrito, false, consulta);
+    }
+
+    boolean consultarRuntimeFinalAdocao(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
+            BooleanSupplier vigente, ConsultaRuntime consulta) {
+        return consultarRuntimeAdocao(alvo, prova, expira, vigente, false, true, consulta);
+    }
+
+    private boolean consultarRuntimeAdocao(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
+            BooleanSupplier vigente, boolean runtimeRestrito, boolean finalizacao, ConsultaRuntime consulta) {
+        if (alvo == null || prova == null || prova.contas() == null
+                || prova.comprovacao() != RegistroObservacaoProvisionamento.Comprovacao.ADOCAO_CONFIRMADA
+                || !ObservadorAdocaoBancoTenant.INSTANCIA.equals(prova.servidorUuid())
+                || alvo.porta() != 63268 || alvo.servidorBancoId() != 1
+                || alvo.tenantId() != prova.tenantId() || alvo.localizacaoId() != prova.localizacaoId()
+                || !alvo.nomeBanco().valor().equals(prova.banco())
+                || !contaDevAdocaoCompativel(prova)) {
+            return false;
+        }
+        return consultarRuntime(alvo, prova, expira, vigente, 1, finalizacao, true, runtimeRestrito, consulta);
+    }
+
+    private static boolean contaDevAdocaoCompativel(Evidencia prova) {
+        String conta = prova.contas().runtime().identidade();
+        return ("erp_dpt_dev_a".equals(prova.banco()) && "dpt_dev_rt_a@localhost".equals(conta))
+                || ("erp_dpt_dev_b".equals(prova.banco()) && "dpt_dev_rt_b@localhost".equals(conta));
+    }
+
+    private static java.util.Map<String, Set<String>> matrizRuntimeAdocaoDev() {
+        var matriz = new java.util.HashMap<>(MatrizGrantsRuntimeTenant.grants(false, false, false));
+        matriz.put("flyway_schema_history", Set.of("SELECT"));
+        return java.util.Map.copyOf(matriz);
+    }
+
+    private boolean consultarRuntime(MetadadosConexaoTenant alvo, Evidencia prova, long expira,
+            BooleanSupplier vigente, int limiteFisico, boolean finalizacao, boolean adocaoDev, boolean runtimeRestrito, ConsultaRuntime consulta) {
         if (!vigente.getAsBoolean() || !vagas.tryAcquire()) {
             return false;
         }
@@ -159,8 +205,12 @@ final class CredenciaisProvisionamentoMySql {
                         conexao.setReadOnly(true);
                         aprovada = SondaObservacaoProvisionamentoMySql.confirmarContaInstancia(conexao,
                                 prova.servidorUuid(), conta.identidade(), prova.banco(), expira)
-                                && conferirPropriedade(conexao, prova, conta, expira)
-                                && (finalizacao ? GrantsProvisionamentoTenant.iguais(conexao, prova.banco(), grantsRuntimeFinal, expira)
+                                && (adocaoDev || conferirPropriedade(conexao, prova, conta, expira))
+                                && (finalizacao
+                                    ? GrantsProvisionamentoTenant.iguais(conexao, prova.banco(), grantsRuntimeFinal, expira)
+                                    : adocaoDev
+                                        ? (runtimeRestrito ? conferirRuntimeRestrito(conexao, prova.banco(), expira)
+                                                : GrantsProvisionamentoTenant.iguais(conexao, prova.banco(), matrizRuntimeAdocaoDev(), expira))
                                     : conferirGrants(conexao, prova.banco(), GRANTS_RUNTIME, expira)
                                         || conferirRuntimeRestrito(conexao, prova.banco(), expira))
                                 && vigente.getAsBoolean();

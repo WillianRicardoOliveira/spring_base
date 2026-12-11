@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.cadastro.marca.model.MarcaModel;
@@ -26,7 +31,15 @@ import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.bootstrap.enabled=false"
 })
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ContextConfiguration(classes = MarcaRepositoryTest.JpaH2.class)
 class MarcaRepositoryTest {
+
+    @Configuration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = {MarcaModel.class, OrganizacaoModel.class})
+    @EnableJpaRepositories(basePackageClasses = {MarcaRepository.class, OrganizacaoRepository.class})
+    static class JpaH2 {
+    }
 
     @Autowired
     MarcaRepository repository;

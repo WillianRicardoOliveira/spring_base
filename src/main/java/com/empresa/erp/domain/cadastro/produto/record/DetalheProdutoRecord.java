@@ -17,10 +17,11 @@ import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
  * @param unidadeMedida identificador da Unidade de Medida
  * @param codigoUnidadeMedida código da Unidade de Medida
  * @param descricaoUnidadeMedida descrição da Unidade de Medida
+ * @param estocavel indica se o produto foi habilitado para controle de estoque
  */
 public record DetalheProdutoRecord(Long id, String codigo, String nome, String descricao,
         StatusEnum status, AuditoriaRecord auditoria, Long unidadeMedida,
-        String codigoUnidadeMedida, String descricaoUnidadeMedida) {
+        String codigoUnidadeMedida, String descricaoUnidadeMedida, boolean estocavel) {
 
     /**
      * Copia os dados do produto e de sua Unidade de Medida vinculada.
@@ -31,6 +32,6 @@ public record DetalheProdutoRecord(Long id, String codigo, String nome, String d
         this(produto.getId(), produto.getCodigo().toString(), produto.getNome(),
                 produto.getDescricao(), produto.getStatus(), new AuditoriaRecord(produto),
                 produto.getUnidadeMedida().getId(), produto.getUnidadeMedida().getCodigo(),
-                produto.getUnidadeMedida().getDescricao());
+                produto.getUnidadeMedida().getDescricao(), produto.isEstocavel());
     }
 }

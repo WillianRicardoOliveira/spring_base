@@ -18,7 +18,8 @@ import com.empresa.erp.core.tenant.conexao.PoliticaDestinoTenantProperties;
  */
 @Import({
         ConfiguracaoPersistenciaEmpresarial.class,
-        ConfiguracaoPersistenciaEmpresarial.CredenciaisDpapiDesenvolvimento.class
+        com.empresa.erp.core.tenant.conexao.CredenciaisDpapiDesenvolvimento.class,
+        com.empresa.erp.core.tenant.conexao.FonteAssinadaAdocaoDev.class
 })
 public class ApplicationDptDesenvolvimento {
     private static final String URL_CENTRAL = "jdbc:mysql://127.0.0.1:63268/erp_dpt_dev_central";

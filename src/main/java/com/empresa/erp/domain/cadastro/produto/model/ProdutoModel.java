@@ -57,6 +57,9 @@ public class ProdutoModel extends AuditoriaModel {
     @JoinColumn(name = "id_unidade_medida", nullable = false)
     private UnidadeMedidaModel unidadeMedida;
 
+    @Column(nullable = false)
+    private boolean estocavel;
+
     @Enumerated(EnumType.ORDINAL)
     @Column(nullable = false)
     private StatusEnum status;
@@ -78,6 +81,10 @@ public class ProdutoModel extends AuditoriaModel {
         this.descricao = descricao;
         this.unidadeMedida = unidadeMedida;
         this.status = StatusEnum.ATIVO;
+    }
+
+    public void habilitarEstoque() {
+        this.estocavel = true;
     }
 
     /**

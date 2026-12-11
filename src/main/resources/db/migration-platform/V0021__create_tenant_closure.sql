@@ -30,7 +30,7 @@ CREATE TABLE tenant_encerramento (
     CONSTRAINT fk_te_localizacao FOREIGN KEY (tenant_id, localizacao_id)
         REFERENCES localizacao_banco_tenant (tenant_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_te_revogacao FOREIGN KEY (tenant_id, revisao_suspensao)
-        REFERENCES tenant_revogacao_suspensao (tenant_id, revisao_catalogo) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        REFERENCES tenant_revogacao_suspensao (tenant_id, revisao_catalogo),
     CONSTRAINT fk_te_solicitante FOREIGN KEY (solicitante_id)
         REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
@@ -65,7 +65,7 @@ CREATE TABLE tenant_encerramento_evento (
         OR (resultado = 'INDETERMINADO' AND codigo_falha IS NOT NULL AND codigo_falha = 'EFEITO_INDETERMINADO')),
     CONSTRAINT fk_tee_operacao FOREIGN KEY (operacao_id)
         REFERENCES tenant_encerramento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_tee_ator FOREIGN KEY (ator_id) REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+    CONSTRAINT fk_tee_ator FOREIGN KEY (ator_id) REFERENCES usuario (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE tenant_encerramento_recurso (

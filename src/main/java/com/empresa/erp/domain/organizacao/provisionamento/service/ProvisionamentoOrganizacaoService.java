@@ -13,7 +13,6 @@ import com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel;
 import com.empresa.erp.domain.acesso.perfilPermissao.repository.PerfilPermissaoRepository;
 import com.empresa.erp.domain.acesso.permissao.model.EscopoPermissaoEnum;
 import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
-import com.empresa.erp.domain.acesso.permissao.repository.PermissaoRepository;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
@@ -44,9 +43,6 @@ public class ProvisionamentoOrganizacaoService {
 
     private final PerfilRepository
             perfilRepository;
-
-    private final PermissaoRepository
-            permissaoRepository;
 
     private final PerfilPermissaoRepository
             perfilPermissaoRepository;
@@ -127,10 +123,11 @@ public class ProvisionamentoOrganizacaoService {
     private List<PermissaoModel>
             buscarPermissoesOrganizacao() {
         List<PermissaoModel> permissoes =
-                permissaoRepository
-                        .findAllBySistemaTrueAndEscopoAndStatusOrderByIdAsc(
+                permissaoAbrangenciaRepository
+                        .listarPermissoesSistemaCompativeis(
                                 ESCOPO_ORGANIZACAO,
-                                StatusEnum.ATIVO
+                                StatusEnum.ATIVO,
+                                TIPO_ORGANIZACAO
                         );
 
         if (permissoes.isEmpty()) {

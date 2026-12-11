@@ -11,7 +11,7 @@ ALTER TABLE tenant_encerramento_recurso
     ADD KEY ix_ter_despacho_expirado (estado_despacho, despacho_expira_em, id),
     ADD KEY ix_ter_solicitante (solicitado_por),
     ADD CONSTRAINT fk_ter_solicitante FOREIGN KEY (solicitado_por)
-        REFERENCES usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        REFERENCES usuario (id),
     ADD CONSTRAINT ck_ter_intencao CHECK (
         (chave_despacho IS NULL AND revisao_despacho IS NULL AND solicitado_por IS NULL
             AND estado_despacho IS NULL AND intencao_em IS NULL AND despacho_expira_em IS NULL
