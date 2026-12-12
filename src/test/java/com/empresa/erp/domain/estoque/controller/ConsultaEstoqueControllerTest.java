@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -48,7 +49,7 @@ class ConsultaEstoqueControllerTest {
         var entradaEstornada = criarEntrada(30L);
         var outraEntrada = criarEntrada(29L);
         var paginacao = PageRequest.of(1, 2);
-        when(service.consultarHistorico(12L, 13L, null, paginacao))
+        when(service.consultarHistorico(12L, 13L, null, null, null, paginacao))
                 .thenReturn(new PageImpl<>(List.of(
                         new MovimentoHistorico(entradaEstornada, true),
                         new MovimentoHistorico(outraEntrada, false)), paginacao, 4));
@@ -66,17 +67,19 @@ class ConsultaEstoqueControllerTest {
     }
 
     @Test
-    void repassaReferenciaAoServicoDeHistorico() throws Exception {
+    void repassaReferenciaEDatasAoServicoDeHistorico() throws Exception {
         var service = mock(ConsultaEstoqueService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ConsultaEstoqueController(service)).build();
-        when(service.consultarHistorico(12L, 13L, "NF 123", PageRequest.of(0, 20)))
+        var inicio = LocalDate.of(2026, 12, 1);
+        var fim = LocalDate.of(2026, 12, 11);
+        when(service.consultarHistorico(12L, 13L, "NF 123", inicio, fim, PageRequest.of(0, 20)))
                 .thenReturn(Page.empty());
 
         mvc.perform(get("/estoque/movimentos").param("idEstabelecimento", "12").param("idProduto", "13")
-                .param("referencia", "NF 123"))
+                .param("referencia", "NF 123").param("dataInicial", "2026-12-01").param("dataFinal", "2026-12-11"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
-        verify(service).consultarHistorico(12L, 13L, "NF 123", PageRequest.of(0, 20));
+        verify(service).consultarHistorico(12L, 13L, "NF 123", inicio, fim, PageRequest.of(0, 20));
     }
 
     @Test
@@ -86,6 +89,17 @@ class ConsultaEstoqueControllerTest {
 
         mvc.perform(get("/estoque/movimentos").param("idEstabelecimento", "12").param("idProduto", "13")
                 .param("referencia", "X".repeat(161)))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejeitaDataForaDoFormatoIso() throws Exception {
+        var service = mock(ConsultaEstoqueService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ConsultaEstoqueController(service)).build();
+
+        mvc.perform(get("/estoque/movimentos").param("idEstabelecimento", "12").param("idProduto", "13")
+                .param("dataInicial", "11/12/2026"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }

@@ -1,5 +1,6 @@
 package com.empresa.erp.domain.plataforma.acesso.perfil.model;
 
+import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.domain.base.model.AuditoriaModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
@@ -81,6 +82,22 @@ public class PerfilPlataformaModel
         perfil.status = StatusEnum.ATIVO;
 
         return perfil;
+    }
+
+    public PerfilPlataformaModel(String nome, String descricao) {
+        String nomeNormalizado = nome == null ? "" : nome.strip();
+        String descricaoNormalizada = descricao == null ? "" : descricao.strip();
+        if (nomeNormalizado.isEmpty() || nomeNormalizado.length() > 100
+                || NOME_ADMINISTRADOR.equalsIgnoreCase(nomeNormalizado)) {
+            throw new ValidacaoException("Nome do perfil operacional invalido.");
+        }
+        if (descricaoNormalizada.length() > 255) {
+            throw new ValidacaoException("Descricao do perfil operacional invalida.");
+        }
+
+        this.nome = nomeNormalizado;
+        this.descricao = descricaoNormalizada.isEmpty() ? null : descricaoNormalizada;
+        this.status = StatusEnum.ATIVO;
     }
 
     public boolean isSistema() {

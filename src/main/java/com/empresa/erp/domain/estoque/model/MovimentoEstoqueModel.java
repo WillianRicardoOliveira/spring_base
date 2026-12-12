@@ -76,18 +76,33 @@ public class MovimentoEstoqueModel {
     public static MovimentoEstoqueModel entrada(long idOrganizacao, long idEstabelecimento,
             long idProduto, long idUnidadeMedida, long idUsuario, BigDecimal quantidade,
             UUID chaveIdempotencia, String referenciaOrigem) {
+        return movimentoComReferencia(Tipo.ENTRADA, idOrganizacao, idEstabelecimento, idProduto,
+                idUnidadeMedida, idUsuario, quantidade, chaveIdempotencia, referenciaOrigem);
+    }
+
+    public static MovimentoEstoqueModel saida(long idOrganizacao, long idEstabelecimento,
+            long idProduto, long idUnidadeMedida, long idUsuario, BigDecimal quantidade,
+            UUID chaveIdempotencia, String referenciaOrigem) {
+        return movimentoComReferencia(Tipo.SAIDA, idOrganizacao, idEstabelecimento, idProduto,
+                idUnidadeMedida, idUsuario, quantidade, chaveIdempotencia, referenciaOrigem);
+    }
+
+    private static MovimentoEstoqueModel movimentoComReferencia(Tipo tipo, long idOrganizacao,
+            long idEstabelecimento, long idProduto, long idUnidadeMedida, long idUsuario, BigDecimal quantidade,
+            UUID chaveIdempotencia, String referenciaOrigem) {
+        String operacao = tipo == Tipo.ENTRADA ? "entrada" : "saida";
         if (idOrganizacao <= 0 || idEstabelecimento <= 0 || idProduto <= 0 || idUnidadeMedida <= 0 || idUsuario <= 0) {
-            throw new ValidacaoException("Identificadores da entrada de estoque invalidos.");
+            throw new ValidacaoException("Identificadores da " + operacao + " de estoque invalidos.");
         }
         if (quantidade == null || quantidade.signum() <= 0 || quantidade.scale() > 6
                 || (long) quantidade.precision() - quantidade.scale() > 13) {
-            throw new ValidacaoException("Quantidade da entrada invalida.");
+            throw new ValidacaoException("Quantidade da " + operacao + " invalida.");
         }
         if (chaveIdempotencia == null) {
             throw new ValidacaoException("Chave de idempotencia obrigatoria.");
         }
         if (referenciaOrigem == null || referenciaOrigem.isBlank() || referenciaOrigem.strip().length() > 160) {
-            throw new ValidacaoException("Referencia documental da entrada invalida.");
+            throw new ValidacaoException("Referencia documental da " + operacao + " invalida.");
         }
 
         MovimentoEstoqueModel movimento = new MovimentoEstoqueModel();
@@ -96,7 +111,7 @@ public class MovimentoEstoqueModel {
         movimento.idProduto = idProduto;
         movimento.idUnidadeMedida = idUnidadeMedida;
         movimento.idUsuario = idUsuario;
-        movimento.tipo = Tipo.ENTRADA;
+        movimento.tipo = tipo;
         movimento.quantidade = quantidade;
         movimento.chaveIdempotencia = chaveIdempotencia;
         movimento.referenciaOrigem = referenciaOrigem.strip();
@@ -132,6 +147,6 @@ public class MovimentoEstoqueModel {
     }
 
     public enum Tipo {
-        ENTRADA, ESTORNO
+        ENTRADA, ESTORNO, SAIDA
     }
 }

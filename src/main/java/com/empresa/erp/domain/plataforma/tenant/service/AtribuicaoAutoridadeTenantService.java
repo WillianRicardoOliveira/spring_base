@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.domain.plataforma.acesso.perfil.service.PerfilPlataformaService;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -44,7 +45,7 @@ public class AtribuicaoAutoridadeTenantService {
                 SELECT id FROM permissao WHERE CAST(chave AS BINARY) = CAST(:autoridade AS BINARY)
                   AND status = 0 AND sistema = TRUE AND escopo = 'PLATAFORMA'
                 FOR SHARE
-                """).setParameter("autoridade", "PLATAFORMA_TENANT_" + autoridade.name()).getResultList();
+                """).setParameter("autoridade", autoridade.chave).getResultList();
         if (ids.size() != 1) {
             return Resultado.INELEGIVEL;
         }
@@ -78,7 +79,27 @@ public class AtribuicaoAutoridadeTenantService {
     }
 
     public enum AutoridadeOperacional {
-        PROVISIONAR, RECONCILIAR, ATIVAR, LISTAR
+        PROVISIONAR("PLATAFORMA_TENANT_PROVISIONAR"),
+        RECONCILIAR("PLATAFORMA_TENANT_RECONCILIAR"),
+        ATIVAR("PLATAFORMA_TENANT_ATIVAR"),
+        LISTAR("PLATAFORMA_TENANT_LISTAR"),
+        CADASTRAR_SERVIDOR_BANCO(CadastroServidorBancoPlataformaService.AUTORIDADE),
+        CADASTRAR_PERFIL(PerfilPlataformaService.AUTORIDADE);
+
+        private final String chave;
+
+        static boolean aceitaChave(String chave) {
+            for (AutoridadeOperacional autoridade : values()) {
+                if (autoridade.chave.equals(chave)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        AutoridadeOperacional(String chave) {
+            this.chave = chave;
+        }
     }
 
     public enum Resultado {

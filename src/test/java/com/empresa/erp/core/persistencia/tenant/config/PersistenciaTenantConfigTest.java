@@ -187,6 +187,7 @@ class PersistenciaTenantConfigTest {
                     "empresaRepository",
                     "estabelecimentoRepository",
                     "marcaRepository",
+                    "movimentoEstoqueRepository",
                     "organizacaoRepository",
                     "paisRepository",
                     "paisTipoDocumentoFiscalRepository",

@@ -27,12 +27,16 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
 import com.empresa.erp.domain.cadastro.produto.repository.ProdutoRepository;
 import com.empresa.erp.domain.estoque.model.MovimentoEstoqueModel;
+import com.empresa.erp.domain.estoque.model.MovimentoEstoqueModel.Tipo;
 import com.empresa.erp.domain.estoque.repository.MovimentoEstoqueRepository;
+import com.empresa.erp.domain.estoque.service.SelecaoEstoqueService.EstabelecimentoSelecionavel;
+import com.empresa.erp.domain.estoque.service.SelecaoEstoqueService.ProdutoSelecionavel;
 
 @Service
 public class EntradaEstoqueService {
 
     private static final String PERMISSAO_REGISTRAR = "ESTOQUE_ENTRADA_REGISTRAR";
+    private static final String PERMISSAO_REGISTRAR_SAIDA = "ESTOQUE_SAIDA_REGISTRAR";
     private static final String PERMISSAO_ESTORNAR = "ESTOQUE_ENTRADA_ESTORNAR";
     private static final String CHAVE_UNICA = "uk_mov_estoque_chave";
 
@@ -75,34 +79,76 @@ public class EntradaEstoqueService {
 
     public record ProdutoParaEntrada(Long id, String codigo, String nome, String codigoUnidadeMedida) {}
 
+    public List<EstabelecimentoSelecionavel> listarEstabelecimentosParaSaida() {
+        return selecao.listarEstabelecimentos(PERMISSAO_REGISTRAR_SAIDA);
+    }
+
+    public Page<ProdutoSelecionavel> pesquisarProdutosParaSaida(long idEstabelecimento, String filtro,
+            Pageable paginacao) {
+        return selecao.pesquisarProdutos(PERMISSAO_REGISTRAR_SAIDA, idEstabelecimento, filtro, paginacao);
+    }
+
     public MovimentoEstoqueModel registrar(long idEstabelecimento, long idProduto, BigDecimal quantidade,
             UUID chaveIdempotencia, String referenciaOrigem) {
+        return registrarMovimento(Tipo.ENTRADA, idEstabelecimento, idProduto, quantidade, chaveIdempotencia, referenciaOrigem);
+    }
+
+    public MovimentoEstoqueModel registrarSaida(long idEstabelecimento, long idProduto, BigDecimal quantidade,
+            UUID chaveIdempotencia, String referenciaOrigem) {
+        return registrarMovimento(Tipo.SAIDA, idEstabelecimento, idProduto, quantidade, chaveIdempotencia, referenciaOrigem);
+    }
+
+    private MovimentoEstoqueModel registrarMovimento(Tipo tipo, long idEstabelecimento, long idProduto,
+            BigDecimal quantidade, UUID chaveIdempotencia, String referenciaOrigem) {
         if (idProduto <= 0) {
             throw new ValidacaoException("Produto invalido.");
         }
         if (chaveIdempotencia == null) {
             throw new ValidacaoException("Chave de idempotencia obrigatoria.");
         }
+        boolean saida = tipo == Tipo.SAIDA;
+        String permissao = saida ? PERMISSAO_REGISTRAR_SAIDA : PERMISSAO_REGISTRAR;
         Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
         var abrangencia = new ReferenciaAbrangencia(idOrganizacao, "ESTABELECIMENTO", idEstabelecimento);
         String referencia = referenciaOrigem == null ? null : referenciaOrigem.strip();
+
         return gravarComReleitura(() -> {
-            autorizacao.exigirPermissao(PERMISSAO_REGISTRAR, abrangencia);
+            autorizacao.exigirPermissao(permissao, abrangencia);
             var anterior = movimentos.findByIdOrganizacaoAndChaveIdempotencia(idOrganizacao, chaveIdempotencia);
             if (anterior.isPresent()) {
-                return conferirRepeticao(anterior.get(), idEstabelecimento, idProduto, quantidade, referencia);
+                return conferirRepeticao(anterior.get(), tipo, idEstabelecimento, idProduto, quantidade, referencia);
             }
 
             var produto = produtoRepository.buscarParaAtualizacao(idProduto, idOrganizacao, StatusEnum.ATIVO)
                     .filter(ProdutoModel::isEstocavel)
-                    .orElseThrow(() -> new ValidacaoException("Produto indisponivel para entrada de estoque."));
-            var movimento = MovimentoEstoqueModel.entrada(idOrganizacao, idEstabelecimento, idProduto,
-                    produto.getUnidadeMedida().getId(), exigirUsuarioLogado(), quantidade, chaveIdempotencia, referencia);
+                    .orElseThrow(() -> new ValidacaoException(saida
+                            ? "Produto indisponivel para saida de estoque."
+                            : "Produto indisponivel para entrada de estoque."));
+            Long unidade = produto.getUnidadeMedida().getId();
+            long operador = exigirUsuarioLogado();
+            var movimento = saida
+                    ? MovimentoEstoqueModel.saida(idOrganizacao, idEstabelecimento, idProduto, unidade,
+                            operador, quantidade, chaveIdempotencia, referencia)
+                    : MovimentoEstoqueModel.entrada(idOrganizacao, idEstabelecimento, idProduto, unidade,
+                            operador, quantidade, chaveIdempotencia, referencia);
+
+            if (saida) {
+                // Outra transacao pode ter concluido o mesmo movimento enquanto esta aguardava o bloqueio.
+                var confirmada = movimentos.findByIdOrganizacaoAndChaveIdempotencia(idOrganizacao, chaveIdempotencia);
+                if (confirmada.isPresent()) {
+                    return conferirRepeticao(confirmada.get(), tipo, idEstabelecimento, idProduto, quantidade, referencia);
+                }
+                var saldo = movimentos.consultarSaldoFisico(idOrganizacao, idEstabelecimento, idProduto, Tipo.ENTRADA)
+                        .orElse(BigDecimal.ZERO);
+                if (saldo.compareTo(quantidade) < 0) {
+                    throw new ValidacaoException("Saldo insuficiente para saida de estoque.");
+                }
+            }
             return movimentos.saveAndFlush(movimento);
         }, falha -> {
-            autorizacao.exigirPermissao(PERMISSAO_REGISTRAR, abrangencia);
+            autorizacao.exigirPermissao(permissao, abrangencia);
             return movimentos.findByIdOrganizacaoAndChaveIdempotencia(idOrganizacao, chaveIdempotencia)
-                    .map(anterior -> conferirRepeticao(anterior, idEstabelecimento, idProduto, quantidade, referencia))
+                    .map(anterior -> conferirRepeticao(anterior, tipo, idEstabelecimento, idProduto, quantidade, referencia))
                     .orElseThrow(() -> falha);
         });
     }
@@ -184,9 +230,9 @@ public class EntradaEstoqueService {
         return anterior;
     }
 
-    private static MovimentoEstoqueModel conferirRepeticao(MovimentoEstoqueModel anterior, long idEstabelecimento,
+    private static MovimentoEstoqueModel conferirRepeticao(MovimentoEstoqueModel anterior, Tipo tipo, long idEstabelecimento,
             long idProduto, BigDecimal quantidade, String referencia) {
-        if (anterior.getTipo() != MovimentoEstoqueModel.Tipo.ENTRADA
+        if (anterior.getTipo() != tipo
                 || anterior.getIdEstabelecimento() != idEstabelecimento
                 || anterior.getIdProduto() != idProduto
                 || quantidade == null || quantidade.scale() > 6

@@ -43,7 +43,7 @@ class GrantsAuditoriaEssencialTest {
         var linhas = matriz().stream().map(linha -> linha.contains("UPDATE (acesso_habilitado)")
                 ? linha.replace("UPDATE (acesso_habilitado)", "UPDATE (`acesso_habilitado`, `estado_ciclo_vida`)")
                 : linha).toList();
-        assertTrue(conferir(linhas, GrantsProvisionamentoTenant.FluxoAuditoria.REVOCACAO, "NONE", "", CONTA));
+        assertTrue(conferir(linhas, GrantsProvisionamentoTenant.FluxoAuditoria.REVOGACAO, "NONE", "", CONTA));
     }
 
     @Test

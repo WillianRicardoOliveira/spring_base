@@ -56,6 +56,7 @@ class EntradaEstoqueServiceTest {
     private static final String MOTIVO = "Recebimento cancelado";
     private static final String REFERENCIA = "Recebimento 27";
     private static final String PERMISSAO = "ESTOQUE_ENTRADA_REGISTRAR";
+    private static final String PERMISSAO_SAIDA = "ESTOQUE_SAIDA_REGISTRAR";
     private static final BigDecimal QUANTIDADE = new BigDecimal("10.000");
     private static final ReferenciaAbrangencia AMBITO =
             new ReferenciaAbrangencia(ORGANIZACAO, "ESTABELECIMENTO", ESTABELECIMENTO);
@@ -283,6 +284,57 @@ class EntradaEstoqueServiceTest {
     private void configurarProdutoAtivoParaEstorno() {
         when(produtos.buscarParaAtualizacao(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(mock(ProdutoModel.class)));
+    }
+
+    @Test
+    void gravaSaidaAutorizadaAposBloquearProdutoEConferirSaldo() {
+        configurarProdutoEstocavel();
+        when(movimentos.consultarSaldoFisico(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, MovimentoEstoqueModel.Tipo.ENTRADA))
+                .thenReturn(Optional.of(QUANTIDADE));
+        when(movimentos.saveAndFlush(any(MovimentoEstoqueModel.class)))
+                .thenAnswer(invocacao -> invocacao.getArgument(0));
+
+        var movimento = service.registrarSaida(ESTABELECIMENTO, PRODUTO, QUANTIDADE, CHAVE, REFERENCIA);
+
+        assertThat(movimento.getTipo()).isEqualTo(MovimentoEstoqueModel.Tipo.SAIDA);
+        assertThat(movimento.getQuantidade()).isEqualByComparingTo(QUANTIDADE);
+        var ordem = inOrder(autorizacao, produtos, movimentos);
+        ordem.verify(autorizacao).exigirPermissao(PERMISSAO_SAIDA, AMBITO);
+        ordem.verify(produtos).buscarParaAtualizacao(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO);
+        ordem.verify(movimentos).consultarSaldoFisico(ORGANIZACAO, ESTABELECIMENTO, PRODUTO,
+                MovimentoEstoqueModel.Tipo.ENTRADA);
+        ordem.verify(movimentos).saveAndFlush(movimento);
+    }
+
+    @Test
+    void rejeitaSaidaComSaldoInsuficienteSemGravar() {
+        configurarProdutoEstocavel();
+        when(movimentos.consultarSaldoFisico(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, MovimentoEstoqueModel.Tipo.ENTRADA))
+                .thenReturn(Optional.of(BigDecimal.ONE));
+
+        assertThatThrownBy(() -> service.registrarSaida(ESTABELECIMENTO, PRODUTO, QUANTIDADE, CHAVE, REFERENCIA))
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage("Saldo insuficiente para saida de estoque.");
+        verify(movimentos, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void devolveSaidaConfirmadaDuranteAEsperaPeloBloqueioSemReavaliarSaldo() {
+        configurarProdutoEstocavel();
+        var confirmada = MovimentoEstoqueModel.saida(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, UNIDADE,
+                OPERADOR, QUANTIDADE, CHAVE, REFERENCIA);
+        when(movimentos.findByIdOrganizacaoAndChaveIdempotencia(ORGANIZACAO, CHAVE))
+                .thenReturn(Optional.empty(), Optional.of(confirmada));
+
+        assertThat(service.registrarSaida(ESTABELECIMENTO, PRODUTO, QUANTIDADE, CHAVE, REFERENCIA))
+                .isSameAs(confirmada);
+
+        var ordem = inOrder(movimentos, produtos);
+        ordem.verify(movimentos).findByIdOrganizacaoAndChaveIdempotencia(ORGANIZACAO, CHAVE);
+        ordem.verify(produtos).buscarParaAtualizacao(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO);
+        ordem.verify(movimentos).findByIdOrganizacaoAndChaveIdempotencia(ORGANIZACAO, CHAVE);
+        verify(movimentos, never()).consultarSaldoFisico(any(), any(), any(), any());
+        verify(movimentos, never()).saveAndFlush(any());
     }
 
     private MovimentoEstoqueModel registrar() {

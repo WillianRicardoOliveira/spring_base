@@ -62,6 +62,7 @@ final class OperadorCatalogoTenant {
         for (Object valor : autoridades) {
             String chave = (String) valor;
             if (chave.startsWith("PLATAFORMA_TENANT_")
+                    || AtribuicaoAutoridadeTenantService.AutoridadeOperacional.aceitaChave(chave)
                     || AutorizacaoConsultaAuditoriaTenant.GERIR_ESCOPO.equals(chave)
                     || chave.startsWith("PLATAFORMA_AUDITORIA_PRESERVACAO_")) {
                 throw new AccessDeniedException("Operador nao autorizado.");

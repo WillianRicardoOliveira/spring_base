@@ -61,8 +61,8 @@ public class AssociacaoOperadorTenantService {
                 WHERE acesso.id_perfil_plataforma = :perfil FOR SHARE
                 """).setParameter("perfil", perfil).getResultList();
         if (permissoes.size() != 1 || !(permissoes.get(0) instanceof Object[] p)
-                || !java.util.Set.of("PLATAFORMA_TENANT_PROVISIONAR", "PLATAFORMA_TENANT_RECONCILIAR",
-                        "PLATAFORMA_TENANT_ATIVAR", "PLATAFORMA_TENANT_LISTAR").contains(p[0])
+                || !(p[0] instanceof String chave)
+                || !AtribuicaoAutoridadeTenantService.AutoridadeOperacional.aceitaChave(chave)
                 || ((Number) p[1]).intValue() != 0 || !Boolean.TRUE.equals(p[2]) || !"PLATAFORMA".equals(p[3])
                 || ((Number) p[4]).intValue() != 0 || p[5] == null) {
             return Resultado.INELEGIVEL;
@@ -76,9 +76,11 @@ public class AssociacaoOperadorTenantService {
                 WHERE vinculo.id_usuario = :usuario AND vinculo.status = 0 AND perfil.id <> :perfil
                   AND permissao.chave IN ('PLATAFORMA_TENANT_PROVISIONAR', 'PLATAFORMA_TENANT_RECONCILIAR',
                       'PLATAFORMA_TENANT_ATIVAR', 'PLATAFORMA_TENANT_ATRIBUIR_AUTORIDADE',
-                      'PLATAFORMA_TENANT_SUSPENDER', 'PLATAFORMA_TENANT_REATIVAR')
+                      'PLATAFORMA_TENANT_SUSPENDER', 'PLATAFORMA_TENANT_REATIVAR', :cadastroServidor)
                 FOR SHARE
-                """).setParameter("usuario", usuario).setParameter("perfil", perfil).getResultList().isEmpty()) {
+                """).setParameter("usuario", usuario).setParameter("perfil", perfil)
+                .setParameter("cadastroServidor", CadastroServidorBancoPlataformaService.AUTORIDADE)
+                .getResultList().isEmpty()) {
             return Resultado.INELEGIVEL;
         }
         if (ativo instanceof Object[] anterior) {

@@ -44,12 +44,31 @@ public final class PoliticaDestinoTenantProperties {
      * @param destinosPorServidor - Destinos indexados pelo ID do servidor.
      * @throws ValidacaoException Se a configuração estiver ausente ou inválida.
      */
-    @org.springframework.boot.context.properties.bind.ConstructorBinding
     public PoliticaDestinoTenantProperties(
             PoliticaDestinoTenant.Ambiente ambiente,
             Boolean loopbackAutorizado,
             Map<Long, DestinoProperties> destinosPorServidor
     ) {
+        this(ambiente, loopbackAutorizado, destinosPorServidor, false);
+    }
+
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    public PoliticaDestinoTenantProperties(
+            PoliticaDestinoTenant.Ambiente ambiente,
+            Boolean loopbackAutorizado,
+            Map<Long, DestinoProperties> destinosPorServidor,
+            Boolean somentePlataforma
+    ) {
+        if (Boolean.TRUE.equals(somentePlataforma)) {
+            if (ambiente != PoliticaDestinoTenant.Ambiente.DESENVOLVIMENTO
+                    || !Boolean.FALSE.equals(loopbackAutorizado)
+                    || (destinosPorServidor != null && !destinosPorServidor.isEmpty())) {
+                throw new ValidacaoException("Politica de destino invalida.");
+            }
+            this.politica = PoliticaDestinoTenant.negarDestinosDesenvolvimento();
+            return;
+        }
+
         if (ambiente == null
                 || loopbackAutorizado == null
                 || destinosPorServidor == null) {

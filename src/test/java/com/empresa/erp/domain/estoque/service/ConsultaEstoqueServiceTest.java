@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +25,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 
+import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.domain.acesso.abrangencia.record.ReferenciaAbrangencia;
 import com.empresa.erp.domain.acesso.abrangencia.service.AutorizacaoAbrangenciaService;
@@ -114,7 +117,7 @@ class ConsultaEstoqueServiceTest {
         when(movimentos.listarEntradasEstornadas(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, Tipo.ESTORNO, List.of(30L, 29L)))
                 .thenReturn(List.of(30L));
 
-        var resultado = service.consultarHistorico(ESTABELECIMENTO, PRODUTO, " ", paginacao);
+        var resultado = service.consultarHistorico(ESTABELECIMENTO, PRODUTO, " ", null, null, paginacao);
 
         assertThat(resultado.getContent()).containsExactly(
                 new ConsultaEstoqueService.MovimentoHistorico(entradaEstornada, true),
@@ -134,7 +137,7 @@ class ConsultaEstoqueServiceTest {
         var acessoNegado = new AccessDeniedException("Acesso negado.");
         doThrow(acessoNegado).when(autorizacao).exigirPermissao(PERMISSAO, AMBITO);
 
-        assertThatThrownBy(() -> service.consultarHistorico(ESTABELECIMENTO, PRODUTO, "NF 123", PageRequest.of(0, 2)))
+        assertThatThrownBy(() -> service.consultarHistorico(ESTABELECIMENTO, PRODUTO, "NF 123", null, null, PageRequest.of(0, 2)))
                 .isSameAs(acessoNegado);
         verifyNoInteractions(produtos, movimentos);
     }
@@ -146,18 +149,53 @@ class ConsultaEstoqueServiceTest {
         when(produtos.findByIdAndOrganizacaoIdAndStatus(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO))
                 .thenReturn(Optional.of(produto));
         when(produto.isEstocavel()).thenReturn(true);
-        when(movimentos.pesquisarHistoricoPorReferencia(
-                ORGANIZACAO, ESTABELECIMENTO, PRODUTO, "NF 123", paginacao))
+        when(movimentos.pesquisarHistorico(
+                ORGANIZACAO, ESTABELECIMENTO, PRODUTO, "NF 123", null, null, paginacao))
                 .thenReturn(Page.empty(paginacao));
 
-        var resultado = service.consultarHistorico(ESTABELECIMENTO, PRODUTO, "  NF 123  ", paginacao);
+        var resultado = service.consultarHistorico(ESTABELECIMENTO, PRODUTO, "  NF 123  ", null, null, paginacao);
 
         assertThat(resultado.getContent()).isEmpty();
         var ordem = inOrder(autorizacao, movimentos);
         ordem.verify(autorizacao).exigirPermissao(PERMISSAO, AMBITO);
-        ordem.verify(movimentos).pesquisarHistoricoPorReferencia(
-                ORGANIZACAO, ESTABELECIMENTO, PRODUTO, "NF 123", paginacao);
+        ordem.verify(movimentos).pesquisarHistorico(
+                ORGANIZACAO, ESTABELECIMENTO, PRODUTO, "NF 123", null, null, paginacao);
         ordem.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void incluiTodoODiaFinalNaConsultaPorPeriodo() {
+        var paginacao = PageRequest.of(0, 20);
+        var inicio = LocalDate.of(2026, 12, 1);
+        var fim = LocalDate.of(2026, 12, 11);
+        var produto = mock(ProdutoModel.class);
+        when(produtos.findByIdAndOrganizacaoIdAndStatus(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(produto));
+        when(produto.isEstocavel()).thenReturn(true);
+        when(movimentos.pesquisarHistorico(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, null,
+                inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay(), paginacao))
+                .thenReturn(Page.empty(paginacao));
+
+        var resultado = service.consultarHistorico(ESTABELECIMENTO, PRODUTO, null, inicio, fim, paginacao);
+
+        assertThat(resultado.getContent()).isEmpty();
+        verify(movimentos).pesquisarHistorico(ORGANIZACAO, ESTABELECIMENTO, PRODUTO, null,
+                inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay(), paginacao);
+    }
+
+    @Test
+    void rejeitaPeriodoInvertidoAntesDeConsultarMovimentos() {
+        var inicio = LocalDate.of(2026, 12, 11);
+        var fim = LocalDate.of(2026, 12, 1);
+        var produto = mock(ProdutoModel.class);
+        when(produtos.findByIdAndOrganizacaoIdAndStatus(PRODUTO, ORGANIZACAO, StatusEnum.ATIVO))
+                .thenReturn(Optional.of(produto));
+        when(produto.isEstocavel()).thenReturn(true);
+
+        assertThatThrownBy(() -> service.consultarHistorico(
+                ESTABELECIMENTO, PRODUTO, null, inicio, fim, PageRequest.of(0, 20)))
+                .isInstanceOf(ValidacaoException.class);
+        verifyNoInteractions(movimentos);
     }
 
     private void configurarProduto() {

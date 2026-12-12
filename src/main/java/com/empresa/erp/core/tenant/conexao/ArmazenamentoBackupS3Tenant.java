@@ -16,7 +16,6 @@ import java.util.Objects;
 
 import com.empresa.erp.core.tenant.conexao.PreflightBackupTenant.Identidade;
 
-import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
@@ -81,8 +80,7 @@ public final class ArmazenamentoBackupS3Tenant implements ExportarBackupMySqlShe
                             .objectLockRetainUntilDate(retencao)
                             .serverSideEncryption(ServerSideEncryption.AWS_KMS).ssekmsKeyId(objeto.chaveKms())
                             .metadata(java.util.Map.of("sha256", sha256))
-                            .overrideConfiguration(config -> config.apiCallTimeout(prazoPut)
-                                    .retryPolicy(RetryPolicy.none()))
+                            .overrideConfiguration(config -> config.apiCallTimeout(prazoPut))
                             .build(),
                     RequestBody.fromFile(arquivo));
             versao = resposta.versionId();
@@ -95,8 +93,7 @@ public final class ArmazenamentoBackupS3Tenant implements ExportarBackupMySqlShe
             var confirmacao = s3.headObject(HeadObjectRequest.builder()
                     .bucket(objeto.bucket()).key(chave).versionId(versao)
                     .expectedBucketOwner(objeto.conta()).checksumMode(ChecksumMode.ENABLED)
-                    .overrideConfiguration(config -> config.apiCallTimeout(prazoHead)
-                            .retryPolicy(RetryPolicy.none()))
+                    .overrideConfiguration(config -> config.apiCallTimeout(prazoHead))
                     .build());
             exigirPrazo(prazo);
             if (!versao.equals(confirmacao.versionId()) || confirmacao.contentLength() == null
@@ -170,7 +167,7 @@ public final class ArmazenamentoBackupS3Tenant implements ExportarBackupMySqlShe
                     || prefixo == null || (!prefixo.isEmpty() && (!prefixo.matches("[A-Za-z0-9/_=-]{1,512}")
                             || prefixo.startsWith("/") || prefixo.endsWith("/") || prefixo.contains("//")
                             || java.util.Arrays.stream(prefixo.split("/")).anyMatch(
-                                    parte -> ".".equals(parte) || "..".equals(parte)))
+                                    parte -> ".".equals(parte) || "..".equals(parte))))
                     || retencao == null || retencao.compareTo(Duration.ofSeconds(1)) < 0
                     || chaveKms == null || !chaveKms.matches(
                             "arn:[a-z0-9-]+:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Fa-f0-9-]{36}")) {
