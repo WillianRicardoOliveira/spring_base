@@ -226,9 +226,12 @@ public class ContextoOrganizacaoFilter
                 authenticationAtual.getDetails()
         );
 
-        SecurityContextHolder
-                .getContext()
-                .setAuthentication(novaAutenticacao);
+        var novoContexto =
+                SecurityContextHolder.createEmptyContext();
+
+        novoContexto.setAuthentication(novaAutenticacao);
+
+        SecurityContextHolder.setContext(novoContexto);
     }
 
     private Long converterId(

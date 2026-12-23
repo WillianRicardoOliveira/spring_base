@@ -76,7 +76,9 @@ public class ConfigSecurity {
     ) throws Exception {
         var autoridadesPlataformaFilter =
                 new AutoridadesPlataformaFilter(
-                        autoridadesPlataformaService
+                        autoridadesPlataformaService,
+                        contextoOrigem,
+                        acessoNegadoHandler
                 );
 
         var contextoOrganizacaoFilter =

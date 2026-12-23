@@ -210,6 +210,101 @@ class UsuarioOrganizacaoRepositoryTest {
     }
 
     @Test
+    @DisplayName("Não deve reconhecer vínculo inativo como acesso ativo à organização")
+    void naoDeveReconhecerVinculoInativoComoAcessoAtivoAOrganizacao() {
+        var vinculo = new UsuarioOrganizacaoModel(
+                usuario,
+                organizacao
+        );
+
+        vinculo.inativar();
+
+        repository.saveAndFlush(vinculo);
+
+        boolean existe =
+                repository
+                        .existsByUsuarioIdAndOrganizacaoIdAndStatus(
+                                usuario.getId(),
+                                organizacao.getId(),
+                                StatusEnum.ATIVO
+                        );
+
+        assertThat(existe).isFalse();
+    }
+
+    @Test
+    @DisplayName("Não deve reconhecer acesso ativo sem vínculo com a organização")
+    void naoDeveReconhecerAcessoAtivoSemVinculoComAOrganizacao() {
+        boolean existe =
+                repository
+                        .existsByUsuarioIdAndOrganizacaoIdAndStatus(
+                                usuario.getId(),
+                                organizacao.getId(),
+                                StatusEnum.ATIVO
+                        );
+
+        assertThat(existe).isFalse();
+    }
+
+    @Test
+    @DisplayName("Não deve reconhecer acesso ativo pelo vínculo de outro usuário")
+    void naoDeveReconhecerAcessoAtivoPeloVinculoDeOutroUsuario() {
+        var outroUsuario = usuarioRepository.save(
+                new UsuarioModel(
+                        new UsuarioRecord(
+                                "outro@teste.com",
+                                "123456"
+                        ),
+                        "senha-criptografada"
+                )
+        );
+
+        repository.saveAndFlush(
+                new UsuarioOrganizacaoModel(
+                        outroUsuario,
+                        organizacao
+                )
+        );
+
+        boolean existe =
+                repository
+                        .existsByUsuarioIdAndOrganizacaoIdAndStatus(
+                                usuario.getId(),
+                                organizacao.getId(),
+                                StatusEnum.ATIVO
+                        );
+
+        assertThat(existe).isFalse();
+    }
+
+    @Test
+    @DisplayName("Não deve reconhecer acesso ativo pelo vínculo com outra organização")
+    void naoDeveReconhecerAcessoAtivoPeloVinculoComOutraOrganizacao() {
+        var outraOrganizacao = organizacaoRepository.save(
+                new OrganizacaoModel(
+                        "Outra Organização"
+                )
+        );
+
+        repository.saveAndFlush(
+                new UsuarioOrganizacaoModel(
+                        usuario,
+                        outraOrganizacao
+                )
+        );
+
+        boolean existe =
+                repository
+                        .existsByUsuarioIdAndOrganizacaoIdAndStatus(
+                                usuario.getId(),
+                                organizacao.getId(),
+                                StatusEnum.ATIVO
+                        );
+
+        assertThat(existe).isFalse();
+    }
+
+    @Test
     @DisplayName("Não deve permitir vínculo duplicado")
     void naoDevePermitirVinculoDuplicado() {
         repository.saveAndFlush(

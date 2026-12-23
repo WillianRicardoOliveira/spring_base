@@ -33,7 +33,10 @@ public class ResolvedorHerancaAbrangenciaEmpresa
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(
+            transactionManager = "tenantTransactionManager",
+            readOnly = true
+    )
     public Set<ReferenciaAbrangencia> resolver(
             ReferenciaAbrangencia recurso
     ) {

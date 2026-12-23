@@ -391,7 +391,25 @@ class ConfigSecurityIntegrationTest {
         mockMvc.perform(post("/login").header("Host", HOST_PLATAFORMA)
                 .header(cabecalho, "nao-confiavel.teste")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON
+                ))
+                .andExpect(content().json("""
+                        {
+                            "status": 400,
+                            "erro": "REGRA_DE_NEGOCIO",
+                            "mensagem": "Tenant indisponivel."
+                        }
+                        """, org.springframework.test.json.JsonCompareMode.STRICT))
+                .andExpect(result -> assertThat(result.getHandler()).isNull());
+
+        verifyNoInteractions(
+                resolucaoTenantService,
+                manager,
+                usuarioLoginTentativaService,
+                usuarioSessaoService
+        );
     }
 
     @Test

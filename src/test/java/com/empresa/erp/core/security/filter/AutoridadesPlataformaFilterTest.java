@@ -2,6 +2,9 @@ package com.empresa.erp.core.security.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,9 +24,12 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.access.AccessDeniedHandler;
 
 import com.empresa.erp.core.security.model.UsuarioAutenticado;
 import com.empresa.erp.core.security.service.AutoridadesPlataformaService;
+import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
+import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 
@@ -40,7 +46,15 @@ class AutoridadesPlataformaFilterTest {
             autoridadesPlataformaService;
 
     @Mock
+    private AccessDeniedHandler
+            acessoNegadoHandler;
+
+    @Mock
     private FilterChain filterChain;
+
+    private ContextoTenant contextoTenant;
+
+    private ContextoOrigemPersistencia contextoOrigem;
 
     private AutoridadesPlataformaFilter filter;
 
@@ -48,9 +62,16 @@ class AutoridadesPlataformaFilterTest {
     void setUp() {
         SecurityContextHolder.clearContext();
 
+        contextoTenant = new ContextoTenant();
+
+        contextoOrigem =
+                new ContextoOrigemPersistencia(contextoTenant);
+
         filter =
                 new AutoridadesPlataformaFilter(
-                        autoridadesPlataformaService
+                        autoridadesPlataformaService,
+                        contextoOrigem,
+                        acessoNegadoHandler
                 );
     }
 
@@ -84,7 +105,8 @@ class AutoridadesPlataformaFilterTest {
                 );
 
         verifyNoInteractions(
-                autoridadesPlataformaService
+                autoridadesPlataformaService,
+                acessoNegadoHandler
         );
     }
 
@@ -130,7 +152,8 @@ class AutoridadesPlataformaFilterTest {
                 );
 
         verifyNoInteractions(
-                autoridadesPlataformaService
+                autoridadesPlataformaService,
+                acessoNegadoHandler
         );
     }
 
@@ -172,7 +195,174 @@ class AutoridadesPlataformaFilterTest {
                 );
 
         verifyNoInteractions(
-                autoridadesPlataformaService
+                autoridadesPlataformaService,
+                acessoNegadoHandler
+        );
+    }
+
+    @Test
+    @DisplayName(
+            "Deve preservar a autenticação empresarial sem consultar "
+                    + "autoridades da plataforma quando a origem for tenant"
+    )
+    void devePreservarAutenticacaoEmpresarialSemConsultarAutoridadesDaPlataforma()
+            throws Exception {
+        contextoTenant.definir(30L);
+        contextoOrigem.definirTenant();
+
+        var usuarioAutenticado =
+                autenticarUsuario(
+                        List.of(),
+                        null
+                );
+
+        var contextoAnterior =
+                SecurityContextHolder.getContext();
+
+        var autenticacaoAnterior =
+                contextoAnterior.getAuthentication();
+
+        assertThat(autenticacaoAnterior)
+                .isNotNull();
+
+        assertThat(autenticacaoAnterior.isAuthenticated())
+                .isTrue();
+
+        assertThat(autenticacaoAnterior.getPrincipal())
+                .isSameAs(usuarioAutenticado);
+
+        var request =
+                new MockHttpServletRequest();
+
+        var response =
+                new MockHttpServletResponse();
+
+        doAnswer(invocacao -> {
+            var contextoDuranteExecucao =
+                    SecurityContextHolder.getContext();
+
+            assertThat(contextoDuranteExecucao)
+                    .isSameAs(contextoAnterior);
+
+            var autenticacaoDuranteExecucao =
+                    contextoDuranteExecucao.getAuthentication();
+
+            assertThat(autenticacaoDuranteExecucao)
+                    .isSameAs(autenticacaoAnterior);
+
+            assertThat(autenticacaoDuranteExecucao.isAuthenticated())
+                    .isTrue();
+
+            assertThat(autenticacaoDuranteExecucao.getPrincipal())
+                    .isSameAs(usuarioAutenticado);
+
+            assertThat(autenticacaoDuranteExecucao.getAuthorities())
+                    .isEmpty();
+
+            return null;
+        }).when(filterChain).doFilter(
+                request,
+                response
+        );
+
+        filter.doFilter(
+                request,
+                response,
+                filterChain
+        );
+
+        verify(filterChain)
+                .doFilter(
+                        request,
+                        response
+                );
+
+        verifyNoInteractions(
+                autoridadesPlataformaService,
+                acessoNegadoHandler
+        );
+
+        assertThat(SecurityContextHolder.getContext())
+                .isSameAs(contextoAnterior);
+
+        assertThat(contextoAnterior.getAuthentication())
+                .isSameAs(autenticacaoAnterior);
+    }
+
+    @Test
+    @DisplayName(
+            "Deve negar acesso quando a origem da persistência "
+                    + "não estiver definida"
+    )
+    void deveNegarAcessoQuandoOrigemPersistenciaNaoEstiverDefinida()
+            throws Exception {
+        autenticarUsuario(
+                List.of(),
+                null
+        );
+
+        var request =
+                new MockHttpServletRequest();
+
+        var response =
+                new MockHttpServletResponse();
+
+        filter.doFilter(
+                request,
+                response,
+                filterChain
+        );
+
+        verify(acessoNegadoHandler)
+                .handle(
+                        same(request),
+                        same(response),
+                        isA(AccessDeniedException.class)
+                );
+
+        verifyNoInteractions(
+                autoridadesPlataformaService,
+                filterChain
+        );
+    }
+
+    @Test
+    @DisplayName(
+            "Deve negar acesso quando um tenant for definido "
+                    + "após a origem da plataforma"
+    )
+    void deveNegarAcessoQuandoTenantForDefinidoAposOrigemPlataforma()
+            throws Exception {
+        contextoOrigem.definirPlataforma();
+        contextoTenant.definir(30L);
+
+        autenticarUsuario(
+                List.of(),
+                null
+        );
+
+        var request =
+                new MockHttpServletRequest();
+
+        var response =
+                new MockHttpServletResponse();
+
+        filter.doFilter(
+                request,
+                response,
+                filterChain
+        );
+
+        verify(acessoNegadoHandler)
+                .handle(
+                        same(request),
+                        same(response),
+                        isA(AccessDeniedException.class)
+                );
+
+        verifyNoInteractions(
+                autoridadesPlataformaService,
+                filterChain
         );
     }
 
@@ -182,6 +372,8 @@ class AutoridadesPlataformaFilterTest {
     )
     void deveCombinarAutoridadesExistentesComAutoridadesDaPlataforma()
             throws Exception {
+        contextoOrigem.definirPlataforma();
+
         UsuarioAutenticado usuarioAutenticado =
                 autenticarUsuario(
                         List.of(
@@ -191,6 +383,15 @@ class AutoridadesPlataformaFilterTest {
                         ),
                         "detalhes-autenticacao"
                 );
+
+        var contextoAnterior =
+                SecurityContextHolder.getContext();
+
+        var autenticacaoAnterior =
+                contextoAnterior.getAuthentication();
+
+        assertThat(autenticacaoAnterior)
+                .isNotNull();
 
         when(autoridadesPlataformaService.buscar(
                 ID_USUARIO
@@ -211,47 +412,65 @@ class AutoridadesPlataformaFilterTest {
         var response =
                 new MockHttpServletResponse();
 
+        Runnable verificarAutenticacaoPlataforma = () -> {
+            var novoContexto =
+                    SecurityContextHolder.getContext();
+
+            assertThat(novoContexto)
+                    .isNotSameAs(contextoAnterior);
+
+            var novaAutenticacao =
+                    novoContexto.getAuthentication();
+
+            assertThat(novaAutenticacao)
+                    .isNotNull();
+
+            assertThat(novaAutenticacao)
+                    .isNotSameAs(autenticacaoAnterior);
+
+            assertThat(novaAutenticacao.isAuthenticated())
+                    .isTrue();
+
+            assertThat(novaAutenticacao.getPrincipal())
+                    .isSameAs(
+                            usuarioAutenticado
+                    );
+
+            assertThat(novaAutenticacao.getDetails())
+                    .isEqualTo(
+                            "detalhes-autenticacao"
+                    );
+
+            assertThat(
+                    novaAutenticacao.getAuthorities()
+            )
+                    .extracting(
+                            autoridade ->
+                                    autoridade.getAuthority()
+                    )
+                    .containsExactly(
+                            "AUTORIDADE_TOKEN",
+                            "PLATAFORMA_ORGANIZACAO_LISTAR",
+                            "PLATAFORMA_ORGANIZACAO_CRIAR"
+                    );
+        };
+
+        doAnswer(invocacao -> {
+            verificarAutenticacaoPlataforma.run();
+
+            return null;
+        }).when(filterChain).doFilter(
+                request,
+                response
+        );
+
         filter.doFilter(
                 request,
                 response,
                 filterChain
         );
 
-        var novaAutenticacao =
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication();
-
-        assertThat(novaAutenticacao)
-                .isNotNull();
-
-        assertThat(novaAutenticacao)
-                .isNotSameAs(
-                        usuarioAutenticado
-                );
-
-        assertThat(novaAutenticacao.getPrincipal())
-                .isSameAs(
-                        usuarioAutenticado
-                );
-
-        assertThat(novaAutenticacao.getDetails())
-                .isEqualTo(
-                        "detalhes-autenticacao"
-                );
-
-        assertThat(
-                novaAutenticacao.getAuthorities()
-        )
-                .extracting(
-                        autoridade ->
-                                autoridade.getAuthority()
-                )
-                .containsExactly(
-                        "AUTORIDADE_TOKEN",
-                        "PLATAFORMA_ORGANIZACAO_LISTAR",
-                        "PLATAFORMA_ORGANIZACAO_CRIAR"
-                );
+        verificarAutenticacaoPlataforma.run();
 
         verify(autoridadesPlataformaService)
                 .buscar(ID_USUARIO);
@@ -269,6 +488,8 @@ class AutoridadesPlataformaFilterTest {
     )
     void naoDeveDuplicarAutoridadeJaPresenteNaAutenticacao()
             throws Exception {
+        contextoOrigem.definirPlataforma();
+
         autenticarUsuario(
                 List.of(
                         new SimpleGrantedAuthority(
@@ -328,6 +549,8 @@ class AutoridadesPlataformaFilterTest {
     )
     void devePreservarAutoridadesExistentesQuandoUsuarioNaoPossuirAcessoAPlataforma()
             throws Exception {
+        contextoOrigem.definirPlataforma();
+
         autenticarUsuario(
                 List.of(
                         new SimpleGrantedAuthority(
@@ -382,6 +605,8 @@ class AutoridadesPlataformaFilterTest {
             "Não deve continuar a requisição quando carregamento das autoridades falhar"
     )
     void naoDeveContinuarRequisicaoQuandoCarregamentoDasAutoridadesFalhar() {
+        contextoOrigem.definirPlataforma();
+
         autenticarUsuario(
                 List.of(),
                 null

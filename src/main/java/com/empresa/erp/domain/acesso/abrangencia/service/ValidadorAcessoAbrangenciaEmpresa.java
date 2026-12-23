@@ -31,7 +31,10 @@ public class ValidadorAcessoAbrangenciaEmpresa
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(
+            transactionManager = "tenantTransactionManager",
+            readOnly = true
+    )
     public void validarAcesso(
             ReferenciaAbrangencia referencia
     ) {

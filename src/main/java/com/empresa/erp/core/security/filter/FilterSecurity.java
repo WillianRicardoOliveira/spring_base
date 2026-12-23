@@ -71,7 +71,12 @@ public class FilterSecurity extends OncePerRequestFilter {
                 usuarioAutenticado.getAuthorities()
         );
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        var novoContexto =
+                SecurityContextHolder.createEmptyContext();
+
+        novoContexto.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(novoContexto);
     }
 
     private void responderTokenInvalido(HttpServletResponse response)
