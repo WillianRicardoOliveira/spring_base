@@ -2,16 +2,26 @@ package com.empresa.erp.domain.cadastro.produto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.abort;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.sql.DataSource;
 
@@ -19,17 +29,16 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
@@ -40,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.empresa.erp.core.exception.ValidacaoException;
 import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
+import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.cadastro.produto.record.ProdutoRecord;
 import com.empresa.erp.domain.cadastro.produto.record.AtualizaProdutoRecord;
 import com.empresa.erp.domain.cadastro.produto.repository.ProdutoRepository;
@@ -47,30 +57,32 @@ import com.empresa.erp.domain.cadastro.produto.service.ProdutoService;
 import com.empresa.erp.domain.cadastro.produto.service.ProdutoSequenciaService;
 import com.empresa.erp.domain.cadastro.unidademedida.repository.UnidadeMedidaRepository;
 import com.empresa.erp.domain.cadastro.unidademedida.service.UnidadeMedidaService;
+import com.empresa.erp.domain.estoque.repository.MovimentoEstoqueRepository;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
 import jakarta.persistence.EntityManagerFactory;
 
 /**
- * Integração opt-in em MySQL descartável previamente migrado até V0006.
- * Não utiliza as configurações de conexão da aplicação nem executa migrações.
+ * Integração de produtos com MySQL isolado.
+ * Exige uma fonte de dados independente da aplicação e previamente autorizada.
  */
-@EnabledIfSystemProperty(named = "produto.mysql.url", matches = "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/produto_test_[a-zA-Z0-9_]+(?:\\?.*)?")
+@Execution(ExecutionMode.SAME_THREAD)
 class ProdutoMySqlIntegrationTest {
     private static final ThreadLocal<Long> ORGANIZACAO = new ThreadLocal<>();
     private static AnnotationConfigApplicationContext contexto;
     private static ProdutoService service;
     private static JdbcTemplate jdbc;
     private static TransactionTemplate transacao;
+    private static ExecutorService executorPendente;
     private Long idOrganizacao;
 
-    @Configuration
     @EnableTransactionManagement
     @EnableJpaAuditing
     @EnableJpaRepositories(basePackageClasses = {
             ProdutoRepository.class,
             OrganizacaoRepository.class,
-            UnidadeMedidaRepository.class
+            UnidadeMedidaRepository.class,
+            MovimentoEstoqueRepository.class
     })
     @Import({
             ProdutoService.class,
@@ -78,15 +90,6 @@ class ProdutoMySqlIntegrationTest {
             UnidadeMedidaService.class
     })
     static class Config {
-        @Bean DataSource dataSource() {
-            var datasource = new DriverManagerDataSource();
-            datasource.setDriverClassName("com.mysql.cj.jdbc.Driver");
-            datasource.setUrl(System.getProperty("produto.mysql.url"));
-            datasource.setUsername(System.getProperty("produto.mysql.user", "root"));
-            datasource.setPassword(System.getProperty("produto.mysql.password", ""));
-            return datasource;
-        }
-
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource datasource) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(datasource);
@@ -119,9 +122,17 @@ class ProdutoMySqlIntegrationTest {
         @Bean AuditorAware<Long> auditorAware() { return () -> Optional.of(1L); }
     }
 
+    private static DataSource fonteMySqlIsolada() {
+        return abort("Integração de produtos sem fonte MySQL isolada autorizada.");
+    }
+
     @BeforeAll
     static void iniciarContextoIsolado() {
-        contexto = new AnnotationConfigApplicationContext(Config.class);
+        DataSource fonte = fonteMySqlIsolada();
+        contexto = new AnnotationConfigApplicationContext();
+        contexto.registerBean("dataSource", DataSource.class, () -> fonte);
+        contexto.register(Config.class);
+        contexto.refresh();
         service = contexto.getBean(ProdutoService.class);
         jdbc = new JdbcTemplate(contexto.getBean(DataSource.class));
         transacao = new TransactionTemplate(contexto.getBean(PlatformTransactionManager.class));
@@ -129,30 +140,46 @@ class ProdutoMySqlIntegrationTest {
 
     @AfterAll
     static void fecharContexto() {
-        if (contexto != null) contexto.close();
-        ORGANIZACAO.remove();
+        try {
+            verificarEncerramento();
+            if (contexto != null) contexto.close();
+        } finally {
+            ORGANIZACAO.remove();
+        }
     }
 
     @BeforeEach
     void criarOrganizacao() {
+        verificarEncerramento();
         idOrganizacao = novaOrganizacao();
         ORGANIZACAO.set(idOrganizacao);
     }
+
+    private static void verificarEncerramento() {
+        if (executorPendente != null && !executorPendente.isTerminated()) {
+            throw new IllegalStateException(
+                    "Encerramento das tarefas de produtos não confirmado.");
+        }
+        executorPendente = null;
+    }
+
 
     /**
      * Prepara organização e catálogo somente na fixture do banco descartável.
      * Não representa implementação do provisionamento da aplicação.
      */
     private Long novaOrganizacao() {
-        String nome = "Produto teste " + UUID.randomUUID();
-        jdbc.update("INSERT INTO organizacao (nome, status) VALUES (?, 0)", nome);
-        Long id = jdbc.queryForObject("SELECT id FROM organizacao WHERE nome = ?", Long.class, nome);
-        jdbc.update("""
-                INSERT INTO unidade_medida
-                    (id_organizacao, codigo, descricao, status, criado_em)
-                VALUES (?, 'UN', 'Unidade', 0, CURRENT_TIMESTAMP)
-                """, id);
-        return id;
+        return transacao.execute(status -> {
+            String nome = "Produto teste " + UUID.randomUUID();
+            jdbc.update("INSERT INTO organizacao (nome, status) VALUES (?, 0)", nome);
+            Long id = jdbc.queryForObject("SELECT id FROM organizacao WHERE nome = ?", Long.class, nome);
+            jdbc.update("""
+                    INSERT INTO unidade_medida
+                        (id_organizacao, codigo, descricao, status, criado_em)
+                    VALUES (?, 'UN', 'Unidade', 0, CURRENT_TIMESTAMP)
+                    """, id);
+            return id;
+        });
     }
 
     private Long unidadeDaOrganizacao(Long id) {
@@ -163,48 +190,180 @@ class ProdutoMySqlIntegrationTest {
     }
 
     @Test
-    void geracaoConcorrenteInicialUsaSequenciaPorOrganizacao() throws Exception {
+    void geracaoConcorrenteInicialUsaSequenciaPorOrganizacao() throws Throwable {
         Long idUnidadeMedida = unidadeDaOrganizacao(idOrganizacao);
         int quantidade = 8;
-        var executor = Executors.newFixedThreadPool(quantidade);
         var inicio = new CountDownLatch(1);
-        var resultados = new ArrayList<java.util.concurrent.Future<Long>>();
+        var resultados = new ArrayList<Future<Long>>(quantidade);
+        var codigos = new ArrayList<Long>(quantidade);
+        var falhas = new ArrayList<Throwable>(quantidade * 2 + 3);
+        var falhasTrabalhadores = Collections.synchronizedList(
+                new ArrayList<Throwable>(quantidade));
+        boolean interrompida = false;
+        var executor = Executors.newFixedThreadPool(quantidade);
+        executorPendente = executor;
         try {
+            var concluidas = new ExecutorCompletionService<Long>(executor);
             for (int i = 0; i < quantidade; i++) {
-                resultados.add(executor.submit(() -> {
-                    ORGANIZACAO.set(idOrganizacao);
+                resultados.add(concluidas.submit(() -> {
                     try {
-                        if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
-                        return service.cadastrar(new ProdutoRecord("Motor", null, idUnidadeMedida)).getCodigo();
+                        ORGANIZACAO.set(idOrganizacao);
+                        if (!inicio.await(10, TimeUnit.SECONDS))
+                            throw new IllegalStateException("Inicio nao liberado");
+                        return service.cadastrar(
+                                new ProdutoRecord("Motor", null, idUnidadeMedida)).getCodigo();
+                    } catch (Exception | Error falha) {
+                        falhasTrabalhadores.add(falha);
+                        throw falha;
                     } finally {
                         ORGANIZACAO.remove();
                     }
                 }));
             }
+            long inicioEspera = System.nanoTime();
+            long limiteEspera = TimeUnit.SECONDS.toNanos(30);
             inicio.countDown();
-            var codigos = new ArrayList<Long>();
-            for (var resultado : resultados) codigos.add(resultado.get(30, TimeUnit.SECONDS));
-            assertThat(codigos).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
-            assertThat(jdbc.queryForObject("SELECT ultimo_codigo FROM produto_sequencia WHERE id_organizacao = ?",
-                    Long.class, idOrganizacao)).isEqualTo(8L);
-            Long outraOrganizacao = novaOrganizacao();
-            ORGANIZACAO.set(outraOrganizacao);
-            assertThat(service.cadastrar(new ProdutoRecord(
-                    "Outra org", null, unidadeDaOrganizacao(outraOrganizacao))).getCodigo()).isEqualTo(1L);
+            for (int i = 0; i < quantidade; i++) {
+                long restante = limiteEspera - (System.nanoTime() - inicioEspera);
+                Future<Long> resultado = restante > 0
+                        ? concluidas.poll(restante, TimeUnit.NANOSECONDS)
+                        : concluidas.poll();
+                if (resultado == null) {
+                    throw new TimeoutException(
+                            "Tempo excedido na geração concorrente de produtos.");
+                }
+                codigos.add(resultado.get());
+            }
+        } catch (ExecutionException falha) {
+            falhas.add(falha.getCause() != null ? falha.getCause() : falha);
+        } catch (InterruptedException falha) {
+            interrompida = true;
+            falhas.add(falha);
+        } catch (Exception | Error falha) {
+            falhas.add(falha);
         } finally {
-            executor.shutdownNow();
+            try {
+                encerrarTarefas(executor, resultados, falhas);
+            } finally {
+                if (interrompida) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
+
+        synchronized (falhasTrabalhadores) {
+            for (int i = 0; i < falhasTrabalhadores.size(); i++) {
+                falhas.add(falhasTrabalhadores.get(i));
+            }
+        }
+        propagarFalhas(falhas);
+
+        assertThat(codigos).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
+        assertThat(jdbc.queryForObject("SELECT ultimo_codigo FROM produto_sequencia WHERE id_organizacao = ?",
+                Long.class, idOrganizacao)).isEqualTo(8L);
+        Long outraOrganizacao = novaOrganizacao();
+        ORGANIZACAO.set(outraOrganizacao);
+        assertThat(service.cadastrar(new ProdutoRecord(
+                "Outra org", null, unidadeDaOrganizacao(outraOrganizacao))).getCodigo()).isEqualTo(1L);
+    }
+
+    private static void encerrarTarefas(
+            ExecutorService executor, List<Future<Long>> resultados,
+            List<Throwable> falhas) {
+        for (Future<Long> resultado : resultados) {
+            try {
+                resultado.cancel(true);
+            } catch (RuntimeException | Error falha) {
+                falhas.add(falha);
+            }
+        }
+
+        try {
+            executor.shutdownNow();
+        } catch (RuntimeException | Error falha) {
+            falhas.add(falha);
+        }
+
+        try {
+            if (executor.awaitTermination(30, TimeUnit.SECONDS)) {
+                executorPendente = null;
+            } else {
+                falhas.add(new IllegalStateException(
+                        "Encerramento das tarefas de produtos não confirmado."));
+            }
+        } catch (InterruptedException falha) {
+            Thread.currentThread().interrupt();
+            falhas.add(falha);
+        } catch (RuntimeException | Error falha) {
+            falhas.add(falha);
+        }
+    }
+
+    private static void propagarFalhas(List<Throwable> falhas) throws Throwable {
+        if (falhas.isEmpty()) {
+            return;
+        }
+
+        for (Throwable falha : falhas) {
+            if (falha instanceof VirtualMachineError || falha instanceof ThreadDeath) {
+                throw falha;
+            }
+        }
+
+        Throwable principal = falhas.get(0);
+        if (falhas.size() == 1) {
+            throw principal;
+        }
+
+        Set<Throwable> registradas =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        registradas.add(principal);
+
+        AssertionError conjunto = null;
+        for (Throwable falha : falhas) {
+            if (registradas.add(falha)) {
+                if (conjunto == null) {
+                    conjunto = new AssertionError(
+                            "Falhas simultâneas na integração de produtos.",
+                            principal);
+                }
+                conjunto.addSuppressed(falha);
+            }
+        }
+
+        if (conjunto != null) {
+            throw conjunto;
+        }
+        throw principal;
     }
 
     @Test
     void rollbackReverteProdutoEContadorENaoReutilizaProdutoRemovido() {
         Long idUnidadeMedida = unidadeDaOrganizacao(idOrganizacao);
+        var rollbackIntencional = new IllegalStateException("Forcar rollback");
         assertThatThrownBy(() -> transacao.executeWithoutResult(status -> {
-            service.cadastrar(new ProdutoRecord("Nao confirmado", null, idUnidadeMedida));
-            throw new IllegalStateException("Forcar rollback");
-        })).isInstanceOf(IllegalStateException.class);
+            var produto = service.cadastrar(
+                    new ProdutoRecord("Nao confirmado", null, idUnidadeMedida));
+            assertThat(produto.getCodigo()).isEqualTo(1L);
+            assertThat(produto.getId()).isNotNull();
+            contexto.getBean(ProdutoRepository.class).flush();
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM produto
+                    WHERE id = ? AND id_organizacao = ? AND codigo = ?
+                    """, Long.class, produto.getId(), idOrganizacao, 1L))
+                    .isEqualTo(1L);
+            assertThat(jdbc.queryForObject("""
+                    SELECT ultimo_codigo FROM produto_sequencia
+                    WHERE id_organizacao = ?
+                    """, Long.class, idOrganizacao))
+                    .isEqualTo(1L);
+            throw rollbackIntencional;
+        })).isSameAs(rollbackIntencional);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM produto WHERE id_organizacao = ?", Long.class,
                 idOrganizacao)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM produto_sequencia WHERE id_organizacao = ?",
+                Long.class, idOrganizacao)).isZero();
         var primeiro = service.cadastrar(new ProdutoRecord("Confirmado", null, idUnidadeMedida));
         assertThat(primeiro.getCodigo()).isEqualTo(1L);
         service.excluir(primeiro.getId());
@@ -213,16 +372,38 @@ class ProdutoMySqlIntegrationTest {
         assertThat(service.cadastrar(new ProdutoRecord("Novo", null, idUnidadeMedida)).getCodigo()).isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT removido_por FROM produto WHERE id = ?", Long.class,
                 primeiro.getId())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM produto
+                WHERE id = ? AND id_organizacao = ?
+                  AND codigo = ? AND status = ?
+                """, Long.class, primeiro.getId(), idOrganizacao,
+                1L, StatusEnum.REMOVIDO.ordinal())).isEqualTo(1L);
     }
 
     @Test
     void pesquisaScopingEImutabilidadeUsamPersistenciaReal() {
         Long idUnidadeMedida = unidadeDaOrganizacao(idOrganizacao);
-        var primeiro = service.cadastrar(new ProdutoRecord("Motor 100%_!", "Texto", idUnidadeMedida));
-        service.cadastrar(new ProdutoRecord("Motorizado", null, idUnidadeMedida));
-        assertThat(service.listar(PageRequest.of(0, 10), "1").getContent()).hasSize(1);
-        assertThat(service.listar(PageRequest.of(0, 10), "MOTOR").getContent()).hasSize(2);
-        assertThat(service.listar(PageRequest.of(0, 10), "%_!").getContent()).hasSize(1);
+        var primeiro = service.cadastrar(
+                new ProdutoRecord("Motor %_!", "Texto", idUnidadeMedida));
+        var segundo = service.cadastrar(
+                new ProdutoRecord("Motorizado", null, idUnidadeMedida));
+        var terceiro = service.cadastrar(
+                new ProdutoRecord("Filtro %", null, idUnidadeMedida));
+        assertThat(service.listar(PageRequest.of(0, 10), "1").getContent())
+                .extracting(produto -> produto.id())
+                .containsExactly(primeiro.getId());
+        assertThat(service.listar(PageRequest.of(0, 10), "MOTOR").getContent())
+                .extracting(produto -> produto.id())
+                .containsExactlyInAnyOrder(primeiro.getId(), segundo.getId());
+        assertThat(service.listar(PageRequest.of(0, 10), "%").getContent())
+                .extracting(produto -> produto.id())
+                .containsExactlyInAnyOrder(primeiro.getId(), terceiro.getId());
+        assertThat(service.listar(PageRequest.of(0, 10), "_").getContent())
+                .extracting(produto -> produto.id())
+                .containsExactly(primeiro.getId());
+        assertThat(service.listar(PageRequest.of(0, 10), "%_!").getContent())
+                .extracting(produto -> produto.id())
+                .containsExactly(primeiro.getId());
         service.atualizar(new AtualizaProdutoRecord(primeiro.getId(), "Motor novo", null, idUnidadeMedida));
         assertThat(service.detalhar(primeiro.getId()).codigo()).isEqualTo("1");
         ORGANIZACAO.set(novaOrganizacao());

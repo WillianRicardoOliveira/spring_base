@@ -60,6 +60,7 @@ public class ApplicationDptIsolado {
             }
             ambiente.getPropertySources().addFirst(new MapPropertySource("dpt-isolado-sem-bootstrap", Map.of(
                     "spring.flyway.enabled", false,
+                    "app.datasource.plataforma.migracao.habilitada", false,
                     "server.address", "127.0.0.1",
                     "spring.sql.init.mode", "never",
                     "spring.jpa.hibernate.ddl-auto", "validate",

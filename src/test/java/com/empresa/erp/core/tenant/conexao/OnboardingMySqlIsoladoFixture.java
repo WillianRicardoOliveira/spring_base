@@ -6,7 +6,6 @@ import java.net.InetAddress;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -25,40 +24,74 @@ public final class OnboardingMySqlIsoladoFixture {
         int porta = p03 ? 63267 : 63265;
         assertTrue(schemaAutorizado(schema, padraoSchema),
                 "Schema descartável inválido.");
-        assertTrue(!System.getProperty("jdk.net.hosts.file", "").isBlank()
-                && Arrays.stream(InetAddress.getAllByName(host)).allMatch(InetAddress::isLoopbackAddress),
+        assertTrue(!System.getProperty("jdk.net.hosts.file", "").isBlank(),
                 "O destino precisa estar fixado em loopback.");
-        UUID uuid = UUID.fromString(ambiente("DPT_IT_ONBOARDING_SERVER_UUID"));
+        String destinos = DestinoJdbcIsolado.destinosTcpAutorizados(InetAddress.getAllByName(host), porta);
+        UUID uuid = DestinoJdbcIsolado.validarUuid(ambiente("DPT_IT_ONBOARDING_SERVER_UUID"));
         assertTrue(!p03 || UUID_P03.equals(uuid), "UUID P03 divergente.");
         var propriedades = new Properties();
-        propriedades.setProperty("user", ambiente(prefixo + "_USUARIO"));
+        String usuario = ambiente(prefixo + "_USUARIO");
+        String contaEsperada = ambiente(prefixo + "_CONTA");
+        validarConta(usuario, contaEsperada, p03);
+        propriedades.setProperty("user", usuario);
         propriedades.setProperty("password", ambiente(prefixo + "_SENHA"));
+        propriedades.setProperty("socketFactory", DestinoJdbcIsolado.SocketFactoryIsolada.class.getName());
+        propriedades.setProperty(DestinoJdbcIsolado.SocketFactoryIsolada.DESTINOS, destinos);
         propriedades.setProperty("sslMode", "VERIFY_IDENTITY");
-        propriedades.setProperty("trustCertificateKeyStoreUrl", ambiente("DPT_IT_TRUSTSTORE_URI"));
+        propriedades.setProperty("trustCertificateKeyStoreUrl",
+                DestinoJdbcIsolado.validarTruststore(ambiente("DPT_IT_TRUSTSTORE_URI")).toASCIIString());
         propriedades.setProperty("trustCertificateKeyStorePassword", ambiente("DPT_IT_TRUSTSTORE_SENHA"));
         propriedades.setProperty("fallbackToSystemTrustStore", "false");
+        propriedades.setProperty("autoReconnect", "false");
         propriedades.setProperty("connectTimeout", "5000");
         propriedades.setProperty("socketTimeout", "5000");
         propriedades.setProperty("trustCertificateKeyStoreType", "PKCS12");
-        String contaEsperada = p03 ? ambiente(prefixo + "_CONTA") : null;
-        assertTrue(!p03 || (propriedades.getProperty("user").startsWith("dpt_p03_")
-                && (propriedades.getProperty("user") + "@localhost").equals(contaEsperada)),
-                "Conta fora do escopo P03.");
         Connection conexao = DriverManager.getConnection("jdbc:mysql://" + host + ":" + porta + "/" + schema, propriedades);
-        boolean validada = false;
+        return validarOuFecharConexao(conexao, leitura, uuid, schema, porta, contaEsperada);
+    }
+
+    static void validarConta(String usuario, String contaEsperada, boolean p03) {
+        assertTrue(contaEsperada.startsWith(usuario + "@") && contaEsperada.lastIndexOf('@') == usuario.length()
+                && !contaEsperada.substring(usuario.length() + 1).isBlank(), "Conta incompatível com o usuário da fixture.");
+        assertTrue(!p03 || (usuario.startsWith("dpt_p03_") && (usuario + "@localhost").equals(contaEsperada)),
+                "Conta fora do escopo P03.");
+    }
+
+    static Connection validarOuFecharConexao(Connection conexao, boolean leitura, UUID uuid, String schema,
+            int porta, String contaEsperada) throws SQLException {
         try {
             conexao.setReadOnly(leitura);
             try (var comando = conexao.createStatement();
                     var linha = comando.executeQuery("SELECT @@server_uuid, DATABASE(), @@port, CURRENT_USER()")) {
                 assertTrue(linha.next() && uuid.toString().equalsIgnoreCase(linha.getString(1))
                         && schema.equals(linha.getString(2)) && porta == linha.getInt(3)
-                        && (!p03 || contaEsperada.equals(linha.getString(4))), "Instância ou schema diverge da fixture.");
+                        && contaEsperada.equals(linha.getString(4)) && !linha.next(),
+                        "Instância, schema ou conta diverge da fixture.");
             }
-            validada = true;
             return conexao;
-        } finally {
-            if (!validada) {
+        } catch (SQLException | RuntimeException | Error falha) {
+            try {
                 conexao.close();
+            } catch (SQLException | RuntimeException | Error fechamento) {
+                propagarErroFatal(falha);
+                propagarErroFatal(fechamento);
+                if (fechamento != falha) {
+                    falha.addSuppressed(fechamento);
+                }
+            }
+            propagarErroFatal(falha);
+            throw falha;
+        }
+    }
+
+    private static void propagarErroFatal(Throwable falha) {
+        if (falha instanceof VirtualMachineError || falha instanceof ThreadDeath) {
+            throw (Error) falha;
+        }
+        // O fechamento automático do resultado ou comando pode suprimir um erro fatal.
+        for (var suprimida : falha.getSuppressed()) {
+            if (suprimida instanceof VirtualMachineError || suprimida instanceof ThreadDeath) {
+                throw (Error) suprimida;
             }
         }
     }
@@ -89,7 +122,10 @@ public final class OnboardingMySqlIsoladoFixture {
     }
 
     public static String ambiente(String chave) {
-        String valor = System.getenv(chave);
+        return validarValorObrigatorio(chave, System.getenv(chave));
+    }
+
+    static String validarValorObrigatorio(String chave, String valor) {
         assertTrue(valor != null && !valor.isBlank(), "Configuração ausente: " + chave);
         return valor;
     }
