@@ -28,6 +28,22 @@ public interface OrganizacaoRepository
             StatusEnum status
     );
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            SELECT organizacao
+            FROM OrganizacaoModel organizacao
+            WHERE organizacao.id = :id
+              AND organizacao.status = :status
+            """)
+    Optional<OrganizacaoModel>
+            buscarPorIdEStatusComBloqueioCompartilhado(
+                    @Param("id")
+                    Long id,
+
+                    @Param("status")
+                    StatusEnum status
+            );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT organizacao

@@ -75,4 +75,43 @@ class OrganizacaoRepositoryTest {
         assertThat(ativa).isTrue();
         assertThat(inativa).isFalse();
     }
+
+    @Test
+    @DisplayName("Deve buscar organização ativa com bloqueio compartilhado")
+    void deveBuscarOrganizacaoAtivaComBloqueioCompartilhado() {
+        var organizacao = repository.saveAndFlush(
+                new OrganizacaoModel("Organização Exemplo")
+        );
+
+        var resultado = repository
+                .buscarPorIdEStatusComBloqueioCompartilhado(
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isPresent();
+
+        assertThat(resultado.get().getId())
+                .isEqualTo(organizacao.getId());
+
+        assertThat(resultado.get().getStatus())
+                .isEqualTo(StatusEnum.ATIVO);
+    }
+
+    @Test
+    @DisplayName("Não deve buscar organização inativa com bloqueio compartilhado")
+    void naoDeveBuscarOrganizacaoInativaComBloqueioCompartilhado() {
+        var organizacao = new OrganizacaoModel("Organização Exemplo");
+        organizacao.inativar();
+
+        organizacao = repository.saveAndFlush(organizacao);
+
+        var resultado = repository
+                .buscarPorIdEStatusComBloqueioCompartilhado(
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isEmpty();
+    }
 }

@@ -165,6 +165,55 @@ class UsuarioOrganizacaoRepositoryTest {
     }
 
     @Test
+    @DisplayName("Deve buscar vínculo ativo com bloqueio compartilhado")
+    void deveBuscarVinculoAtivoComBloqueioCompartilhado() {
+        var vinculo = repository.saveAndFlush(
+                new UsuarioOrganizacaoModel(
+                        usuario,
+                        organizacao
+                )
+        );
+
+        var resultado = repository
+                .buscarPorUsuarioEOrganizacaoEStatusComBloqueioCompartilhado(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isPresent();
+
+        assertThat(resultado.get().getId())
+                .isEqualTo(vinculo.getId());
+
+        assertThat(resultado.get().getStatus())
+                .isEqualTo(StatusEnum.ATIVO);
+    }
+
+    @Test
+    @DisplayName("Não deve buscar vínculo inativo com bloqueio compartilhado")
+    void naoDeveBuscarVinculoInativoComBloqueioCompartilhado() {
+        var vinculo = repository.saveAndFlush(
+                new UsuarioOrganizacaoModel(
+                        usuario,
+                        organizacao
+                )
+        );
+
+        vinculo.inativar();
+        repository.flush();
+
+        var resultado = repository
+                .buscarPorUsuarioEOrganizacaoEStatusComBloqueioCompartilhado(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isEmpty();
+    }
+
+    @Test
     @DisplayName("Não deve buscar vínculo inativo como ativo")
     void naoDeveBuscarVinculoInativoComoAtivo() {
         var vinculo = repository.save(
@@ -275,6 +324,15 @@ class UsuarioOrganizacaoRepositoryTest {
                         );
 
         assertThat(existe).isFalse();
+
+        var resultado = repository
+                .buscarPorUsuarioEOrganizacaoEStatusComBloqueioCompartilhado(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isEmpty();
     }
 
     @Test
@@ -302,6 +360,15 @@ class UsuarioOrganizacaoRepositoryTest {
                         );
 
         assertThat(existe).isFalse();
+
+        var resultado = repository
+                .buscarPorUsuarioEOrganizacaoEStatusComBloqueioCompartilhado(
+                        usuario.getId(),
+                        organizacao.getId(),
+                        StatusEnum.ATIVO
+                );
+
+        assertThat(resultado).isEmpty();
     }
 
     @Test

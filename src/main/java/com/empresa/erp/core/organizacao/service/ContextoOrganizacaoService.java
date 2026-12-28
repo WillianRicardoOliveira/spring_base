@@ -2,6 +2,7 @@ package com.empresa.erp.core.organizacao.service;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.exception.ValidacaoException;
@@ -9,6 +10,7 @@ import com.empresa.erp.core.organizacao.contexto.ContextoOrganizacao;
 import com.empresa.erp.core.security.service.UsuarioLogadoService;
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrganizacaoRepository;
 import com.empresa.erp.domain.base.model.StatusEnum;
+import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,32 @@ public class ContextoOrganizacaoService {
         );
 
         contextoOrganizacao.definir(idOrganizacao);
+    }
+
+    @Transactional(
+            transactionManager = "tenantTransactionManager",
+            propagation = Propagation.MANDATORY
+    )
+    public OrganizacaoModel revalidarOrganizacaoEVinculoParaEscrita() {
+        Long idOrganizacao = contextoOrganizacao.getIdOrganizacao();
+        Long idUsuario = usuarioLogadoService.getId();
+
+        var organizacao = organizacaoRepository
+                .buscarPorIdEStatusComBloqueioCompartilhado(
+                        idOrganizacao,
+                        StatusEnum.ATIVO
+                )
+                .orElseThrow(this::acessoNegado);
+
+        usuarioOrganizacaoRepository
+                .buscarPorUsuarioEOrganizacaoEStatusComBloqueioCompartilhado(
+                        idUsuario,
+                        idOrganizacao,
+                        StatusEnum.ATIVO
+                )
+                .orElseThrow(this::acessoNegado);
+
+        return organizacao;
     }
 
     private void validarId(Long idOrganizacao) {

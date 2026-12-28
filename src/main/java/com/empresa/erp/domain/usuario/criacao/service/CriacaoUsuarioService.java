@@ -6,9 +6,13 @@ import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.empresa.erp.core.exception.ValidacaoException;
+import com.empresa.erp.core.organizacao.service.ContextoOrganizacaoService;
+import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
+import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 import com.empresa.erp.domain.plataforma.usuario.repository.UsuarioPlataformaRepository;
 import com.empresa.erp.domain.usuario.model.UsuarioModel;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
@@ -30,13 +34,43 @@ public class CriacaoUsuarioService {
 
     private final Validator validator;
 
+    private final ContextoOrganizacaoService contextoOrganizacaoService;
+
     @Transactional(transactionManager = "tenantTransactionManager")
     public UsuarioModel criar(String email, String senha) {
+        return repository.save(prepararUsuarioEmpresarial(email, senha));
+    }
+
+    @Transactional(
+            transactionManager = "tenantTransactionManager",
+            propagation = Propagation.MANDATORY
+    )
+    public UsuarioOrganizacaoModel criarParaOrganizacaoAtual(
+            String email,
+            String senha
+    ) {
+        UsuarioModel usuario =
+                prepararUsuarioEmpresarial(email, senha);
+
+        OrganizacaoModel organizacao =
+                contextoOrganizacaoService
+                        .revalidarOrganizacaoEVinculoParaEscrita();
+
+        UsuarioModel usuarioSalvo =
+                repository.save(usuario);
+
+        return new UsuarioOrganizacaoModel(
+                usuarioSalvo,
+                organizacao
+        );
+    }
+
+    private UsuarioModel prepararUsuarioEmpresarial(String email, String senha) {
         UsuarioRecord dados = prepararDados(email, senha);
         if (repository.existsByEmailIgnoreCase(dados.email())) {
             throw new ValidacaoException("Usuario ja cadastrado.");
         }
-        return repository.save(novoUsuario(dados));
+        return novoUsuario(dados);
     }
 
     @Transactional(transactionManager = "plataformaTransactionManager")

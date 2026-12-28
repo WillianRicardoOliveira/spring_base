@@ -729,7 +729,12 @@ class OnboardingTenantIsoladoIntegrationTest {
             assertTrue(encontrouAutorizada);
             assertEquals(200, leitura(atual, "/usuario", bearer, autorizada).statusCode());
             var indevida = leitura(atual, "/usuario", bearer, semVinculo);
-            assertTrue(indevida.statusCode() == 400 || indevida.statusCode() == 403);
+            assertEquals(403, indevida.statusCode());
+            var erro = JSON.readTree(indevida.body());
+            var status = erro.path("status");
+            assertTrue(status.isIntegralNumber());
+            assertEquals(indevida.statusCode(), status.intValue());
+            assertEquals("ACESSO_NEGADO", erro.path("erro").stringValue());
             assertEquals(401, leitura(alheia, "/organizacao/disponiveis", bearer, null).statusCode());
         }
     }

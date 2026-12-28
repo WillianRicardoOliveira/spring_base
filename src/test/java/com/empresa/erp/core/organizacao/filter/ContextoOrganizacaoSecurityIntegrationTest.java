@@ -362,6 +362,48 @@ class ContextoOrganizacaoSecurityIntegrationTest {
     }
 
     @Test
+    @DisplayName("Deve negar acesso apos perda de vinculo entre requisicoes")
+    void deveNegarAcessoAposPerdaDeVinculoEntreRequisicoes()
+            throws Exception {
+        when(autoridadesOrganizacaoService.buscar(
+                ID_USUARIO,
+                ID_ORGANIZACAO
+        )).thenReturn(
+                List.of(new SimpleGrantedAuthority(PERMISSAO_ORGANIZACIONAL))
+        );
+
+        mockMvc.perform(
+                getAutenticado("/operacional/teste").header(
+                        ContextoOrganizacaoFilter.HEADER_ORGANIZACAO,
+                        ID_ORGANIZACAO
+                )
+        )
+                .andExpect(status().isOk())
+                .andExpect(content().string("operacional-ok"));
+
+        verify(contextoOrganizacaoService).definir(ID_ORGANIZACAO);
+        verify(autoridadesOrganizacaoService).buscar(ID_USUARIO, ID_ORGANIZACAO);
+
+        doThrow(new AccessDeniedException("Acesso negado."))
+                .when(contextoOrganizacaoService)
+                .definir(ID_ORGANIZACAO);
+
+        mockMvc.perform(
+                getAutenticado("/operacional/teste").header(
+                        ContextoOrganizacaoFilter.HEADER_ORGANIZACAO,
+                        ID_ORGANIZACAO
+                )
+        )
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.erro").value("ACESSO_NEGADO"));
+
+        verify(contextoOrganizacaoService, times(2)).definir(ID_ORGANIZACAO);
+        verify(autoridadesOrganizacaoService, only())
+                .buscar(ID_USUARIO, ID_ORGANIZACAO);
+    }
+
+    @Test
     @DisplayName(
             "Deve ignorar contexto de organizacao em endpoint da plataforma"
     )
@@ -1070,6 +1112,19 @@ class ContextoOrganizacaoSecurityIntegrationTest {
 
             assertThat(autenticacao)
                     .isNotNull();
+
+            assertThat(autenticacao.isAuthenticated())
+                    .isTrue();
+
+            var principal = autenticacao.getPrincipal();
+
+            assertThat(principal)
+                    .isInstanceOf(UsuarioAutenticado.class);
+
+            var usuarioAutenticado = (UsuarioAutenticado) principal;
+
+            assertThat(usuarioAutenticado.getId())
+                    .isEqualTo(ID_USUARIO);
 
             assertThat(autenticacao.getAuthorities())
                     .isEmpty();

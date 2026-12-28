@@ -40,22 +40,26 @@ public final class GrantsProvisionamentoTenant {
 
     public enum FluxoAuditoria { PROVISIONAMENTO, REVOGACAO }
 
-    private static final Set<String> ACRESCIMO = Set.of("SELECT", "INSERT");
-    private static final Set<String> TRILHAS_IMUTAVEIS = Set.of("tenant_localizacao_registro",
-            "tenant_provisionamento_evento", "tenant_ativacao_intencao", "tenant_ativacao", "tenant_suspensao",
-            "tenant_atribuicao_autoridade", "tenant_associacao_operador", "tenant_retirada_operador",
-            "tenant_encerramento_evento", "tenant_manutencao_evento", "tenant_auditoria_consulta_evento",
-            "tenant_auditoria_preservacao_evento", "tenant_auditoria_escopo_evento");
-    private static final Map<String, Set<String>> TABELAS_OPERACIONAIS = Map.of(
-            "tenant", Set.of("SELECT", "UPDATE (acesso_habilitado)", "UPDATE (estado_ciclo_vida)",
-                    "UPDATE (acesso_habilitado, estado_ciclo_vida)"),
-            "usuario_login_tentativa_reserva", Set.of("SELECT", "INSERT", "DELETE"));
-    private static final Map<String, Set<String>> CHECKPOINTS = Map.of(
-            "tenant_provisionamento_operacao", Set.of("SELECT", "INSERT",
+    private static final Map<String, Set<String>> PRIVILEGIOS_PROVISIONAMENTO = Map.of(
+            "tenant", Set.of("SELECT"),
+            "localizacao_banco_tenant", Set.of("SELECT"),
+            "servidor_banco", Set.of("SELECT"),
+            "tenant_provisionamento_operacao", Set.of("SELECT",
                     "UPDATE (atualizado_em, encerrado_em, estado, etapa, execucao_expira_em, executor_id, geracao_execucao, "
                     + "prazo_automatico_em, proxima_tentativa_em, tentativas_etapa, ultima_falha_codigo, ultima_falha_em, ultima_tentativa_em)"),
-            "tenant_revogacao_suspensao", Set.of("SELECT", "INSERT", "UPDATE (confirmado_em, geracao_empresarial)"),
-            "tenant_reativacao", Set.of("SELECT", "INSERT", "UPDATE (confirmado_em, confirmado_por)"));
+            "tenant_provisionamento_evento", Set.of("SELECT", "INSERT"));
+
+    private static final Map<String, Set<String>> PRIVILEGIOS_REVOGACAO = Map.of(
+            "tenant", Set.of("SELECT"),
+            "localizacao_banco_tenant", Set.of("SELECT"),
+            "servidor_banco", Set.of("SELECT"),
+            "tenant_provisionamento_operacao", Set.of("SELECT"),
+            "tenant_provisionamento_evento", Set.of("SELECT"),
+            "tenant_ativacao", Set.of("SELECT"),
+            "tenant_reativacao", Set.of("SELECT"),
+            "tenant_revogacao_suspensao", Set.of("SELECT", "UPDATE (confirmado_em, geracao_empresarial)"),
+            "tenant_encerramento", Set.of("SELECT", "UPDATE"),
+            "tenant_encerramento_evento", Set.of("INSERT"));
 
     /** Usado exclusivamente antes da composição dos acionadores explícitos. */
     public static void exigirAuditoriaEssencial(javax.sql.DataSource central,
@@ -100,33 +104,10 @@ public final class GrantsProvisionamentoTenant {
     }
 
     private static boolean matrizAuditoriaCompativel(Map<String, Set<String>> efetivos, FluxoAuditoria fluxo) {
-        for (var item : efetivos.entrySet()) {
-            if (TRILHAS_IMUTAVEIS.contains(item.getKey())) {
-                if (!ACRESCIMO.containsAll(item.getValue())) {
-                    return false;
-                }
-            } else if (CHECKPOINTS.containsKey(item.getKey())) {
-                if (!CHECKPOINTS.get(item.getKey()).containsAll(item.getValue())) {
-                    return false;
-                }
-            } else if (TABELAS_OPERACIONAIS.containsKey(item.getKey())) {
-                if (!TABELAS_OPERACIONAIS.get(item.getKey()).containsAll(item.getValue())) {
-                    return false;
-                }
-            } else {
-                // Tabela sem classificação explícita não pode receber privilégios do runtime.
-                return false;
-            }
-        }
-        if (fluxo == FluxoAuditoria.PROVISIONAMENTO) {
-            return Set.of("tenant_localizacao_registro", "tenant_provisionamento_evento",
-                            "tenant_ativacao_intencao", "tenant_ativacao")
-                    .stream().allMatch(tabela -> efetivos.getOrDefault(tabela, Set.of()).containsAll(ACRESCIMO))
-                    && CHECKPOINTS.get("tenant_provisionamento_operacao").equals(efetivos.get("tenant_provisionamento_operacao"));
-        }
-        return efetivos.getOrDefault("tenant_suspensao", Set.of()).contains("INSERT")
-                && CHECKPOINTS.get("tenant_revogacao_suspensao").equals(efetivos.get("tenant_revogacao_suspensao"))
-                && CHECKPOINTS.get("tenant_reativacao").equals(efetivos.get("tenant_reativacao"));
+        return switch (fluxo) {
+            case PROVISIONAMENTO -> PRIVILEGIOS_PROVISIONAMENTO.equals(efetivos);
+            case REVOGACAO -> PRIVILEGIOS_REVOGACAO.equals(efetivos);
+        };
     }
 
     private static boolean conferir(Connection conexao, String banco, Map<String, Set<String>> esperados, long expira)
