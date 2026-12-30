@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS,
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_INTERROMPER_CHECKPOINT", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class OnboardingCheckpointMySqlIntegrationTest {
 
     @Autowired
@@ -56,7 +57,7 @@ class OnboardingCheckpointMySqlIntegrationTest {
                 eq(geracao), org.mockito.ArgumentMatchers.anyInt(), isNull(), isNull());
 
         mvc.perform(post("/plataforma/organizacao/convite/aceite/novo-usuario")
-                .header("Host", host).param("fluxo", "onboarding").contentType(MediaType.APPLICATION_JSON)
+                .secure(true).header("Host", host).param("fluxo", "onboarding").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("operacao", operacao, "subdominio", ambiente("SUBDOMINIO"),
                         "token", ambiente("TOKEN_CONVITE"), "senha", ambiente("SENHA_CONVITE")))))
                 .andExpect(status().isNotFound());
@@ -68,7 +69,7 @@ class OnboardingCheckpointMySqlIntegrationTest {
         String caminho = "/plataforma/tenant/" + tenant + "/provisionamentos/" + operacao + "/recuperacao-aceite";
         var recuperacao = json.writeValueAsString(Map.of("geracaoEsperada", geracao, "subdominio", ambiente("SUBDOMINIO")));
         for (int repeticao = 0; repeticao < 2; repeticao++) {
-            mvc.perform(post(caminho).header("Host", host)
+            mvc.perform(post(caminho).secure(true).header("Host", host)
                     .header("Authorization", "Bearer " + ambiente("TOKEN_RECONCILIACAO"))
                     .contentType(MediaType.APPLICATION_JSON).content(recuperacao)).andExpect(status().isOk());
             assertEquals(reciboOriginal, recibo(operacao));

@@ -123,6 +123,7 @@ class ObservadorAdocaoBancoTenantTest {
         assertEquals(Etapa.REGISTRAR_CONVITE, registro.etapa());
     }
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void fonteProtegidaRecusaCaminhoRelativoEDiretorioGravavel(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path gravavel) {
@@ -255,6 +256,7 @@ class ObservadorAdocaoBancoTenantTest {
                 ConfiguracaoObservacaoDesenvolvimento
                         .validarFonteAdocao(ambiente, diretorio));
     }
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void fonteAdocaoExigeMarcadorDoLauncher() {
         for (boolean launcherDev : new boolean[]{false, true}) {

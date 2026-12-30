@@ -50,6 +50,7 @@ class PoliticaDestinoTenantPropertiesTest {
      * Verifica o binding do ambiente, da autorização de loopback e dos
      * destinos indexados pelos IDs de servidor.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     @DisplayName("Vincula o ambiente e os destinos por servidor")
     void vinculaAmbienteEDestinosPorServidor() {
@@ -102,6 +103,7 @@ class PoliticaDestinoTenantPropertiesTest {
      * Verifica, pelo binder, o endereço IPv6 e o limite superior permitido
      * para a porta.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     @DisplayName("Vincula IPv6 válido com a porta máxima")
     void vinculaIpv6ValidoComPortaMaxima() {
@@ -145,6 +147,7 @@ class PoliticaDestinoTenantPropertiesTest {
     /**
      * Confirma que a ausência da configuração não produz valores implícitos.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     @DisplayName("Rejeita a configuração ausente")
     void rejeitaConfiguracaoAusente() {
@@ -159,6 +162,7 @@ class PoliticaDestinoTenantPropertiesTest {
      *
      * @param propriedade Propriedade ou grupo removido do cenário.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @ParameterizedTest(name = "Rejeita a ausência de {0}")
     @MethodSource("propriedadesObrigatorias")
     void rejeitaAusenciaIndividualDePropriedade(String propriedade) {
@@ -180,6 +184,7 @@ class PoliticaDestinoTenantPropertiesTest {
      * @param cenario Descrição do caso inválido.
      * @param propriedades Propriedades externas do cenário.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @ParameterizedTest(name = "Rejeita configuração inválida: {0}")
     @MethodSource("configuracoesInvalidas")
     void rejeitaConfiguracaoInvalida(
@@ -199,6 +204,7 @@ class PoliticaDestinoTenantPropertiesTest {
      * Confirma que loopback pode ser configurado somente quando autorizado
      * explicitamente no ambiente de desenvolvimento.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     @DisplayName("Aceita loopback em desenvolvimento autorizado")
     void aceitaLoopbackEmDesenvolvimentoAutorizado() {
@@ -296,6 +302,7 @@ class PoliticaDestinoTenantPropertiesTest {
      *
      * @param output Saída capturada durante a inicialização do contexto.
      */
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     @DisplayName("Não expõe destinos em falhas de binding")
     void naoExpoeDestinosEmFalhasDeBinding(CapturedOutput output) {

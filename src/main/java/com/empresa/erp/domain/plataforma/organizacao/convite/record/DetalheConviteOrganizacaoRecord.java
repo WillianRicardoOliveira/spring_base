@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.organizacao.convite.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.time.LocalDateTime;
 
 import com.empresa.erp.domain.base.record.AuditoriaRecord;
@@ -7,7 +9,7 @@ import com.empresa.erp.domain.plataforma.organizacao.convite.model.ConviteOrgani
 import com.empresa.erp.domain.plataforma.organizacao.convite.model.StatusConviteOrganizacaoEnum;
 
 public record DetalheConviteOrganizacaoRecord(
-        Long id,
+        @IdentificadorJson Long id,
         String nomeOrganizacao,
         String emailAdministrador,
         LocalDateTime criadoEm,

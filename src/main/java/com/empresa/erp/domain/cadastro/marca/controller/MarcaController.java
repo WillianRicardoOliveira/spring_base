@@ -82,7 +82,7 @@ public class MarcaController {
     @Operation(
             summary = "Cadastrar Marca",
             description = "Exige CADASTRO_MARCA_CRIAR. A Marca é criada como ATIVA.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponses({
         @ApiResponse(
                 responseCode = "201",
@@ -112,7 +112,7 @@ public class MarcaController {
     @Operation(
             summary = "Listar e pesquisar Marcas",
             description = "Exige CADASTRO_MARCA_LISTAR. Pesquisa parcial pelo Nome sem diferenciar maiúsculas e minúsculas.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "200",
             description = "Página de Marcas.",
@@ -137,7 +137,7 @@ public class MarcaController {
     @Operation(
             summary = "Consultar Marcas disponíveis",
             description = "Exige CADASTRO_PRODUTO_CRIAR ou CADASTRO_PRODUTO_EDITAR. Retorna somente Marcas ATIVAS da organização atual.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "200",
             description = "Opções disponíveis; lista vazia quando não houver Marcas.",
@@ -157,7 +157,7 @@ public class MarcaController {
     @Operation(
             summary = "Consultar Marca",
             description = "Exige CADASTRO_MARCA_DETALHAR. Permite consultar qualquer situação na organização atual. Marca inexistente ou de outra organização resulta em HTTP 400 sem distinguir a causa.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "200",
             description = "Detalhes da Marca.",
@@ -177,7 +177,7 @@ public class MarcaController {
     @Operation(
             summary = "Editar Marca",
             description = "Exige CADASTRO_MARCA_EDITAR. Atualiza os dados da Marca pertencente à organização atual.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",
@@ -203,7 +203,7 @@ public class MarcaController {
     @Operation(
             summary = "Inativar Marca",
             description = "Exige CADASTRO_MARCA_EDITAR. Permite somente ATIVO para INATIVO.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "200",
             description = "Marca inativada.",
@@ -223,7 +223,7 @@ public class MarcaController {
     @Operation(
             summary = "Reativar Marca",
             description = "Exige CADASTRO_MARCA_EDITAR. Permite somente INATIVO para ATIVO; Marcas REMOVIDAS não podem ser reativadas.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "200",
             description = "Marca reativada.",
@@ -243,7 +243,7 @@ public class MarcaController {
     @Operation(
             summary = "Excluir Marca",
             description = "Exige CADASTRO_MARCA_EXCLUIR. Solicita exclusão lógica com preservação do registro e auditoria.",
-            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "integer", format = "int64")))
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true, description = "Organização atual, sujeita à validação de acesso.", schema = @Schema(type = "string", pattern = "^[1-9][0-9]{0,18}$")))
     @ApiResponse(
             responseCode = "204",
             description = "Marca excluída logicamente.",

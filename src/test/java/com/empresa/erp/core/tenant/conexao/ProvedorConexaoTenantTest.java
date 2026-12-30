@@ -47,6 +47,26 @@ class ProvedorConexaoTenantTest {
         verifyNoInteractions(conexao);
     }
 
+    @Test
+    void rejeitaTenantAnteriorEAceitaOAtualAposTrocaDeContexto() throws SQLException {
+        Connection conexaoA = mock(Connection.class);
+        Connection conexaoB = mock(Connection.class);
+        when(gerenciador.obterConexao()).thenReturn(conexaoA, conexaoB);
+        when(contexto.getIdTenant()).thenReturn(10L);
+
+        assertThat(provedor.getConnection(10L)).isSameAs(conexaoA);
+        verify(gerenciador).obterConexao();
+        clearInvocations(gerenciador);
+
+        when(contexto.getIdTenant()).thenReturn(20L);
+        assertThatThrownBy(() -> provedor.getConnection(10L))
+                .isInstanceOf(SQLException.class);
+        verifyNoInteractions(gerenciador);
+
+        assertThat(provedor.getConnection(20L)).isSameAs(conexaoB);
+        verify(gerenciador).obterConexao();
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(longs = {0, -1})

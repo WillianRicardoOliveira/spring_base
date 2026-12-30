@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.cadastro.unidademedida.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.cadastro.unidademedida.model.UnidadeMedidaModel;
 
 /**
@@ -10,7 +12,7 @@ import com.empresa.erp.domain.cadastro.unidademedida.model.UnidadeMedidaModel;
  * @param descricao descrição da unidade
  */
 public record ListaUnidadeMedidaRecord(
-        Long id,
+        @IdentificadorJson Long id,
         String codigo,
         String descricao
 ) {

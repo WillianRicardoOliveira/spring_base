@@ -390,6 +390,18 @@ class TokenSecurityTest {
     }
 
     @Test
+    void preservaIdsAdjacentesAcimaDoLimiteJavascript() {
+        var servico = criarServicoNoContexto(9007199254740993L);
+        var token = servico.gerarToken(criarUsuario(9007199254740992L, "usuario@teste.com"));
+        assertThat(JWT.decode(token).getClaim("id").asString()).isEqualTo("9007199254740992");
+        assertThat(JWT.decode(token).getClaim("tenantId").asString()).isEqualTo("9007199254740993");
+        var validado = servico.validarAccessToken(token);
+        assertThat(validado.usuarioId()).isEqualTo(9007199254740992L);
+        assertThat(validado.tenantId()).isEqualTo(9007199254740993L);
+        rejeitar(criarServicoNoContexto(9007199254740992L), token);
+    }
+
+    @Test
     void rejeitaTenantNaOrigemPlataforma() {
         var dados = claimsPlataforma();
         dados.put("tenantId", 42L);

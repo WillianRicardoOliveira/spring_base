@@ -47,6 +47,7 @@ import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
  * Verifica contratos HTTP, validação de entrada e permissões por método,
  * com o serviço simulado e sem os filtros de autenticação da aplicação.
  */
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ProdutoControllerTest {
     private AnnotationConfigApplicationContext contexto;
     private ProdutoService service;

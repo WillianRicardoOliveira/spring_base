@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.estoque.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -80,11 +82,11 @@ public class EntradaEstoqueController {
     ) {}
 
     public record EstornoConfirmado(
-            Long id,
-            Long idMovimentoOriginal,
-            Long idEstabelecimento,
-            Long idProduto,
-            Long idUnidadeMedida,
+            @IdentificadorJson Long id,
+            @IdentificadorJson Long idMovimentoOriginal,
+            @IdentificadorJson Long idEstabelecimento,
+            @IdentificadorJson Long idProduto,
+            @IdentificadorJson Long idUnidadeMedida,
             String quantidade,
             String motivoEstorno,
             LocalDateTime registradoEm
@@ -97,18 +99,18 @@ public class EntradaEstoqueController {
     }
 
     public record DadosEntrada(
-            @NotNull @Positive Long idEstabelecimento,
-            @NotNull @Positive Long idProduto,
+            @NotNull @Positive @IdentificadorJson Long idEstabelecimento,
+            @NotNull @Positive @IdentificadorJson Long idProduto,
             @NotBlank @Pattern(regexp = "[0-9]{1,13}(\\.[0-9]{1,6})?") String quantidade,
             @NotNull UUID chaveIdempotencia,
             @NotBlank @Size(max = 160) String referenciaOrigem
     ) {}
 
     public record EntradaConfirmada(
-            Long id,
-            Long idEstabelecimento,
-            Long idProduto,
-            Long idUnidadeMedida,
+            @IdentificadorJson Long id,
+            @IdentificadorJson Long idEstabelecimento,
+            @IdentificadorJson Long idProduto,
+            @IdentificadorJson Long idUnidadeMedida,
             String quantidade,
             String referenciaOrigem,
             LocalDateTime registradoEm

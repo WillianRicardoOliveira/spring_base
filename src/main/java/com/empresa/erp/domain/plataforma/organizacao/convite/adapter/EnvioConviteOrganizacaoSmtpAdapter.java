@@ -1,13 +1,16 @@
 package com.empresa.erp.domain.plataforma.organizacao.convite.adapter;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
+import com.empresa.erp.core.security.config.CorsSecurity;
+import com.empresa.erp.core.tenant.config.ResolucaoTenantProperties;
 import com.empresa.erp.domain.plataforma.organizacao.convite.config.ConviteOrganizacaoProperties;
 import com.empresa.erp.domain.plataforma.organizacao.convite.port.EnvioConviteOrganizacaoPort;
 
@@ -27,8 +30,16 @@ public class EnvioConviteOrganizacaoSmtpAdapter
 
     public EnvioConviteOrganizacaoSmtpAdapter(
             JavaMailSender javaMailSender,
-            ConviteOrganizacaoProperties properties
+            ConviteOrganizacaoProperties properties,
+            ResolucaoTenantProperties tenant,
+            CorsSecurity cors
     ) {
+        var url = properties.urlAceite();
+        String origem = url.getScheme() + "://" + url.getRawAuthority();
+        if (tenant.platformHosts().stream().noneMatch(url.getHost()::equalsIgnoreCase)
+                || !cors.permiteWeb(origem, url.getHost())) {
+            throw new IllegalArgumentException("Origem de aceite de convite nao autorizada.");
+        }
         this.javaMailSender = javaMailSender;
         this.properties = properties;
     }
@@ -65,12 +76,8 @@ public class EnvioConviteOrganizacaoSmtpAdapter
     private String criarUrlAceite(
             String token
     ) {
-        return UriComponentsBuilder
-                .fromUri(properties.urlAceite())
-                .queryParam("token", token)
-                .build()
-                .encode()
-                .toUriString();
+        return properties.urlAceite().toASCIIString() + "#token="
+                + UriUtils.encode(token, StandardCharsets.UTF_8);
     }
 
     private String criarConteudo(

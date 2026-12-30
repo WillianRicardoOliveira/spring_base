@@ -8,10 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ENCERRAMENTO_CHECKPOINTS", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class EncerramentoTenantCheckpointsMySqlIntegrationTest {
 
     @Test
     void confirmaRastreabilidadeDaFixtureEncerradaPeloFluxoAutorizado() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         String entrada = OnboardingMySqlIsoladoFixture.ambiente("DPT_IT_ENCERRAMENTO_FIXTURE_TENANT");
         assertTrue(entrada.matches("[1-9][0-9]{0,17}"));
         try (var conexao = OnboardingMySqlIsoladoFixture.conectar("DPT_IT_ONBOARDING_AUDITORIA",

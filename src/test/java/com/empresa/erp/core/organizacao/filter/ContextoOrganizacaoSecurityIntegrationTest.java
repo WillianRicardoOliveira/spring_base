@@ -99,6 +99,7 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
         ContextoOrganizacaoSecurityIntegrationTest
                 .PlataformaControllerTeste.class
 })
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ContextoOrganizacaoSecurityIntegrationTest {
 
     @Configuration(proxyBeanMethods = false)
@@ -997,7 +998,7 @@ class ContextoOrganizacaoSecurityIntegrationTest {
             String endpoint,
             String host
     ) {
-        return get(endpoint).header("Host", host)
+        return get(endpoint).secure(true).header("Host", host)
                 .with(
                         authentication(
                                 new UsernamePasswordAuthenticationToken(

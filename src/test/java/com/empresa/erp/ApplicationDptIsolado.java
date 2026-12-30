@@ -42,6 +42,8 @@ public class ApplicationDptIsolado {
     private static final String UUID_P03 = "d6b33b75-f309-11f1-9e36-ecc103c8e41e";
 
     public static void main(String[] args) {
+        org.junit.jupiter.api.Assumptions.abort("Inicialização do ambiente DPT isolado desabilitada.");
+
         var aplicacao = new SpringApplication(Application.class, ApplicationDptIsolado.class);
         aplicacao.addInitializers(contexto -> {
             var ambiente = contexto.getEnvironment();

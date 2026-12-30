@@ -36,6 +36,7 @@ import com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Ti
         RevogacaoPerfisCheckpointMySqlIntegrationTest.ComprovanteInterrompido.class},
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @org.junit.jupiter.api.condition.EnabledIf("fixtureHabilitada")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class RevogacaoPerfisCheckpointMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_REVOGACAO_PERFIL_";
 

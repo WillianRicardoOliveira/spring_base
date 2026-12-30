@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.tenant.service;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,7 +101,7 @@ public class RegistroLocalizacaoCandidataService {
         return new Resultado(candidata.getId(), true);
     }
 
-    public record Resultado(Long localizacaoId, boolean criada) {
+    public record Resultado(@IdentificadorJson Long localizacaoId, boolean criada) {
         private static Resultado conflito() {
             return new Resultado(null, false);
         }

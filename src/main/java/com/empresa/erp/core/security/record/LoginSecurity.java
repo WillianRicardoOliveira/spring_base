@@ -10,4 +10,10 @@ public record LoginSecurity(
 
     @NotBlank(message = "{usuario.senha.obrigatorio}")
     String senha
-) {}
+) {
+
+    @Override
+    public String toString() {
+        return "LoginSecurity[protegido]";
+    }
+}

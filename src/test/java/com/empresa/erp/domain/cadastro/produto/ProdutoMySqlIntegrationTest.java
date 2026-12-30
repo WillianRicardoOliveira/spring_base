@@ -67,6 +67,7 @@ import jakarta.persistence.EntityManagerFactory;
  * Exige uma fonte de dados independente da aplicação e previamente autorizada.
  */
 @Execution(ExecutionMode.SAME_THREAD)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class ProdutoMySqlIntegrationTest {
     private static final ThreadLocal<Long> ORGANIZACAO = new ThreadLocal<>();
     private static AnnotationConfigApplicationContext contexto;

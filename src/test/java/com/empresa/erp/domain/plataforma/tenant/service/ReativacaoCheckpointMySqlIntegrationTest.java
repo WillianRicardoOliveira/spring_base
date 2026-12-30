@@ -31,6 +31,7 @@ import jakarta.servlet.Filter;
                 "app.tenant.provisionamento.acionamento.habilitado=false",
                 "app.tenant.provisionamento.fluxo-convite.retencao-cron=-"})
 @EnabledIfEnvironmentVariable(named = "DPT_IT_REATIVACAO_INTERRUPCAO_ISOLADA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class ReativacaoCheckpointMySqlIntegrationTest {
 
     @Autowired
@@ -62,18 +63,18 @@ class ReativacaoCheckpointMySqlIntegrationTest {
 
         assertEquals("SUSPENSO", estado(tenant));
         conferirGeracao(tenant, revisao, geracao, true);
-        mvc.perform(post(rota, tenant, revisao).header("Host", host).header("Authorization", token))
+        mvc.perform(post(rota, tenant, revisao).secure(true).header("Host", host).header("Authorization", token))
                 .andExpect(status().isAccepted());
         conferirGeracao(tenant, revisao, geracao, false);
         assertEquals("SUSPENSO", estado(tenant));
 
-        mvc.perform(post(rota, tenant, revisao).header("Host", host).header("Authorization", token))
+        mvc.perform(post(rota, tenant, revisao).secure(true).header("Host", host).header("Authorization", token))
                 .andExpect(status().isOk());
         assertEquals("ATIVO", estado(tenant));
         conferirGeracao(tenant, revisao, geracao, false);
-        mvc.perform(post(rota, tenant, revisao).header("Host", host).header("Authorization", token))
+        mvc.perform(post(rota, tenant, revisao).secure(true).header("Host", host).header("Authorization", token))
                 .andExpect(status().isOk());
-        mvc.perform(post(rota, tenant, revisao + 1).header("Host", host).header("Authorization", token))
+        mvc.perform(post(rota, tenant, revisao + 1).secure(true).header("Host", host).header("Authorization", token))
                 .andExpect(status().isConflict());
         verify(alvo, times(2)).concluir(argThat(intencao -> intencao.tenant() == tenant
                 && intencao.revisao() == revisao && intencao.geracao() == geracao));
@@ -98,7 +99,7 @@ class ReativacaoCheckpointMySqlIntegrationTest {
         conferirGeracao(tenant, revisao, geracao, true);
         MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build()
                 .perform(post("/plataforma/tenant/{tenant}/suspensoes/{revisao}/reativacao", tenant, revisao)
-                        .header("Host", host).header("Authorization", token))
+                        .secure(true).header("Host", host).header("Authorization", token))
                 .andExpect(status().isInternalServerError());
         verify(alvo).confirmar(org.mockito.ArgumentMatchers.eq(tenant),
                 org.mockito.ArgumentMatchers.eq(revisao), org.mockito.ArgumentMatchers.anyLong());

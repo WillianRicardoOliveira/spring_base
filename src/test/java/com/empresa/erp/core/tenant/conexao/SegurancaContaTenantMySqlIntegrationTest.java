@@ -35,6 +35,7 @@ import com.empresa.erp.domain.usuario.service.TrocaSenhaTenantService;
         SegurancaContaTenantMySqlIntegrationTest.InterrupcaoComprovante.class},
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @EnabledIfEnvironmentVariable(named = "DPT_IT_SEGURANCA_CONTA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class SegurancaContaTenantMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_SEGURANCA_CONTA_";
 

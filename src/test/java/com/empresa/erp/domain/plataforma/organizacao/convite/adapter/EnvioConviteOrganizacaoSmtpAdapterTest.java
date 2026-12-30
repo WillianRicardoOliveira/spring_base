@@ -1,6 +1,7 @@
 package com.empresa.erp.domain.plataforma.organizacao.convite.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -21,6 +22,8 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
+import com.empresa.erp.core.security.config.CorsSecurity;
+import com.empresa.erp.core.tenant.config.ResolucaoTenantProperties;
 import com.empresa.erp.domain.plataforma.organizacao.convite.config.ConviteOrganizacaoProperties;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,7 +50,7 @@ class EnvioConviteOrganizacaoSmtpAdapterTest {
                         Duration.ofHours(48),
                         URI.create(
                                 "https://erp.teste.com/"
-                                        + "convites/aceite"
+                                        + "convites/organizacao/aceitar"
                         ),
                         "nao-responda@erp.teste.com"
                 );
@@ -55,8 +58,35 @@ class EnvioConviteOrganizacaoSmtpAdapterTest {
         adapter =
                 new EnvioConviteOrganizacaoSmtpAdapter(
                         javaMailSender,
-                        properties
+                        properties,
+                        new ResolucaoTenantProperties("teste.com", java.util.List.of("erp.teste.com")),
+                        new CorsSecurity(new String[]{"https://erp.teste.com"})
                 );
+    }
+
+    @Test
+    void aceitaHostDaPlataformaComCaixaDiferenteSemFlexibilizarOrigem() {
+        var hosts = new ResolucaoTenantProperties("teste.com", java.util.List.of("ERP.TESTE.COM"));
+        var config = new ConviteOrganizacaoProperties(Duration.ofHours(48),
+                URI.create("https://erp.teste.com/convites/organizacao/aceitar"), "teste@erp.teste.com");
+        var cors = new CorsSecurity(new String[]{"https://erp.teste.com"});
+        assertThatCode(() -> new EnvioConviteOrganizacaoSmtpAdapter(javaMailSender, config, hosts, cors))
+                .doesNotThrowAnyException();
+        var outraOrigem = new CorsSecurity(new String[]{"https://erp.teste.com:8443"});
+        assertThatThrownBy(() -> new EnvioConviteOrganizacaoSmtpAdapter(javaMailSender, config, hosts, outraOrigem))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void recusaHostDeTenantEPortaNaoAutorizada() {
+        var hosts = new ResolucaoTenantProperties("teste.com", java.util.List.of("erp.teste.com"));
+        var cors = new CorsSecurity(new String[]{"https://erp.teste.com", "https://cliente.teste.com"});
+        for (String origem : java.util.List.of("https://cliente.teste.com", "https://erp.teste.com:8443")) {
+            var config = new ConviteOrganizacaoProperties(Duration.ofHours(48),
+                    URI.create(origem + "/convites/organizacao/aceitar"), "teste@erp.teste.com");
+            assertThatThrownBy(() -> new EnvioConviteOrganizacaoSmtpAdapter(javaMailSender, config, hosts, cors))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
@@ -105,7 +135,7 @@ class EnvioConviteOrganizacaoSmtpAdapterTest {
                                 + "a organizacao "
                                 + "Organização Principal.",
                         "https://erp.teste.com/convites/"
-                                + "aceite?token=token-convite",
+                                + "organizacao/aceitar#token=token-convite",
                         "Este convite expira em "
                                 + "25/08/2026 as 10:30.",
                         "Se voce nao esperava este convite, "
@@ -138,8 +168,8 @@ class EnvioConviteOrganizacaoSmtpAdapterTest {
         assertThat(
                 mensagemCaptor.getValue().getText()
         ).contains(
-                "https://erp.teste.com/convites/aceite"
-                        + "?token=token%20com%20"
+                "https://erp.teste.com/convites/organizacao/aceitar"
+                        + "#token=token%20com%20"
                         + "espa%C3%A7o%26valor"
         );
     }

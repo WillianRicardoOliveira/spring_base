@@ -23,6 +23,7 @@ class SanitizacaoAuditoriaTenantTest {
         assertTrue(corpo.contains("Valor invalido"));
         assertFalse(corpo.contains(marcador));
     }
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void alertaOperacionalEmiteApenasCategoriaEContadores() {
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("erp.dpt.operacao.alertas");

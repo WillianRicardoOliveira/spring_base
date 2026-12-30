@@ -69,7 +69,11 @@ import jakarta.servlet.Filter;
         ContextoTenant.class,
         ContextoOrigemPersistencia.class
 })
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ConfigSecurityIntegrationTest {
+
+    @MockitoBean
+    private com.empresa.erp.core.security.controller.SessaoWeb sessaoWeb;
 
     @Configuration(proxyBeanMethods = false)
     static class ContextoMvc {
@@ -174,7 +178,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login")
-                        .header("Host", HOST_PLATAFORMA)
+                        .secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -193,7 +197,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login/refresh")
-                        .header("Host", HOST_PLATAFORMA)
+                        .secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -212,7 +216,7 @@ class ConfigSecurityIntegrationTest {
             throws Exception {
         mockMvc.perform(
                 post("/login/logout")
-                        .header("Host", HOST_PLATAFORMA)
+                        .secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -234,7 +238,7 @@ class ConfigSecurityIntegrationTest {
         }
 
         mockMvc.perform(post("/login/sso")
-                        .header("Host", host)
+                        .secure(true).header("Host", host)
                         .with(user("usuario-teste"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"credencial-sintetica\"}"))
@@ -259,7 +263,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/consulta"
-                ).header("Host", HOST_PLATAFORMA)
+                ).secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -280,7 +284,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/aceite/novo-usuario"
-                ).header("Host", HOST_PLATAFORMA)
+                ).secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -302,7 +306,7 @@ class ConfigSecurityIntegrationTest {
             return null;
         }).when(resolucaoTenantService).resolver(new SubdominioTenant("empresa"));
         mockMvc.perform(
-                get("/perfil").header("Host", HOST_TENANT)
+                get("/perfil").secure(true).header("Host", HOST_TENANT)
         )
                 .andExpect(
                         status().isUnauthorized()
@@ -324,7 +328,7 @@ class ConfigSecurityIntegrationTest {
                 post(
                         "/plataforma/organizacao/"
                                 + "convite/aceite/usuario-existente"
-                ).header("Host", HOST_PLATAFORMA)
+                ).secure(true).header("Host", HOST_PLATAFORMA)
                         .contentType(
                                 MediaType.APPLICATION_JSON
                         )
@@ -347,7 +351,7 @@ class ConfigSecurityIntegrationTest {
     void deveBloquearSwaggerQuandoNaoPublico()
             throws Exception {
         mockMvc.perform(
-                get("/swagger-ui/index.html").header("Host", HOST_PLATAFORMA)
+                get("/swagger-ui/index.html").secure(true).header("Host", HOST_PLATAFORMA)
         )
                 .andExpect(
                         status().isUnauthorized()
@@ -379,7 +383,7 @@ class ConfigSecurityIntegrationTest {
     void rejeitaPostDeFormularioNosComandosDeCredenciais() throws Exception {
         for (String rota : java.util.List.of("/login", "/login/refresh", "/login/logout",
                 "/plataforma/organizacao/convite/consulta", "/plataforma/organizacao/convite/aceite/novo-usuario")) {
-            mockMvc.perform(post(rota).header("Host", HOST_PLATAFORMA)
+            mockMvc.perform(post(rota).secure(true).header("Host", HOST_PLATAFORMA)
                     .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
                     .content("token=sintetico")).andExpect(status().isForbidden());
         }
@@ -388,7 +392,7 @@ class ConfigSecurityIntegrationTest {
     @ValueSource(strings = {"Forwarded", "X-Forwarded-Host", "X-Forwarded-Port",
             "X-Forwarded-Proto", "X-Forwarded-Prefix"})
     void rejeitaMetadadosDeProxyQuePodemMudarAOrigemDaRequisicao(String cabecalho) throws Exception {
-        mockMvc.perform(post("/login").header("Host", HOST_PLATAFORMA)
+        mockMvc.perform(post("/login").secure(true).header("Host", HOST_PLATAFORMA)
                 .header(cabecalho, "nao-confiavel.teste")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
@@ -415,7 +419,7 @@ class ConfigSecurityIntegrationTest {
     @Test
     void negaPreflightDeOrigemNaoConfigurada() throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/login")
-                .header("Host", HOST_PLATAFORMA)
+                .secure(true).header("Host", HOST_PLATAFORMA)
                 .header("Origin", "https://origem-nao-configurada.invalid")
                 .header("Access-Control-Request-Method", "POST")
                 .header("Access-Control-Request-Headers", "content-type"))

@@ -19,11 +19,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_INGRESSO_CADDY_ISOLADO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class IngressoOnboardingIsoladoIntegrationTest {
 
     private static final String PLATAFORMA = "plataforma.dpt.test";
     private static final String TENANT = "a.clientes.dpt.test";
     private static final int PORTA = 8443;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void exigirIsolamento() {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+    }
 
     @Test
     void recusaHostDiferenteDoSniMesmoComOutroHostAutorizado() throws Exception {

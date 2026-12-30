@@ -25,11 +25,15 @@ public record ConviteOrganizacaoProperties(
         }
 
         if (urlAceite == null
-                || !urlAceite.isAbsolute()
-                || !possuiEsquemaHttp(urlAceite)) {
+                || !"https".equals(urlAceite.getScheme())
+                || urlAceite.getHost() == null
+                || urlAceite.getRawUserInfo() != null
+                || urlAceite.getRawQuery() != null
+                || urlAceite.getRawFragment() != null
+                || !"/convites/organizacao/aceitar".equals(urlAceite.getRawPath())) {
             throw new IllegalArgumentException(
                     "A URL de aceite do convite da organizacao "
-                            + "deve ser uma URL HTTP ou HTTPS absoluta."
+                            + "deve ser uma URL HTTPS valida da rota de aceite."
             );
         }
 
@@ -41,14 +45,5 @@ public record ConviteOrganizacaoProperties(
         }
 
         remetente = remetente.trim();
-    }
-
-    private static boolean possuiEsquemaHttp(
-            URI url
-    ) {
-        return "http".equalsIgnoreCase(url.getScheme())
-                || "https".equalsIgnoreCase(
-                        url.getScheme()
-                );
     }
 }

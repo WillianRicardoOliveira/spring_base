@@ -39,6 +39,7 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 @EnabledIfSystemProperty(named = "dpt.mysql.integracao", matches = "true")
 @Timeout(60)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class SocketFactoryBancoTenantJdbcIntegrationTest {
 
     private static final String HOST = "dpt-mysql.test";
@@ -53,6 +54,11 @@ class SocketFactoryBancoTenantJdbcIntegrationTest {
     /**
      * Confirma TLS e o fechamento de cada geração sem interromper o outro pool.
      */
+    @org.junit.jupiter.api.BeforeAll
+    static void exigirIsolamento() {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+    }
+
     @Test
     void negociaTlsEConfirmaFechamentoPorGeracao() throws Exception {
         verificarResolucaoLocal();

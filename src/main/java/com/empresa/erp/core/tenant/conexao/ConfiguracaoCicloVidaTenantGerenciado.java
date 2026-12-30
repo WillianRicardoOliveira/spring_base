@@ -26,9 +26,8 @@ public class ConfiguracaoCicloVidaTenantGerenciado {
             OperacaoProvisionamentoTenantPlataformaRepository operacoes, CheckpointRevogacaoSessoesTenant checkpoint,
             RegistroObservacaoProvisionamento registro, FonteCredenciaisTenantGerenciadasPort fonte,
             ResolvedorCredencialBancoTenantPort runtime,
-            @org.springframework.beans.factory.annotation.Qualifier("plataformaDataSource") javax.sql.DataSource central) {
-        GrantsProvisionamentoTenant.exigirAuditoriaEssencial(central, ambiente,
-                GrantsProvisionamentoTenant.FluxoAuditoria.REVOGACAO);
+            IdentidadesPlataforma identidades) {
+        var finalidade = identidades.preparar(GrantsProvisionamentoTenant.FluxoAuditoria.REVOGACAO);
         var observacao = ConfiguracaoCredenciaisTenantGerenciadas.exigirEscopo(fonte, Escopo.OBSERVACAO);
         var revogacao = ConfiguracaoCredenciaisTenantGerenciadas.exigirEscopo(fonte, Escopo.REVOGACAO);
         var reativacao = ConfiguracaoCredenciaisTenantGerenciadas.exigirEscopo(fonte, Escopo.REATIVACAO);
@@ -41,7 +40,7 @@ public class ConfiguracaoCicloVidaTenantGerenciado {
         var conexoes = new ConexaoRevogacaoSuspensaoMySql(politica, pools.parametrosPool(), registro, sonda,
                 operacoes, revogacao, reativacao, checkpoint, ambiente.getRequiredProperty("app.tenant.revogacao.host-conta"));
         return new ConfiguracaoRevogacaoSuspensaoIsolada.AcionadorRevogacao(
-                checkpoint, conexoes, Duration.ofSeconds(15), (pendencia, limite) -> true);
+                checkpoint, conexoes, Duration.ofSeconds(15), (pendencia, limite) -> true, finalidade);
     }
 
     @Bean

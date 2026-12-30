@@ -33,6 +33,7 @@ import com.empresa.erp.domain.organizacao.repository.OrganizacaoRepository;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = MarcaRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class MarcaRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

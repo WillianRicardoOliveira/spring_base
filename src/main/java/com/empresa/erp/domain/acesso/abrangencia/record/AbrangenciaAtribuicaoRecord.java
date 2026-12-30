@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.acesso.abrangencia.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -32,7 +34,7 @@ public record AbrangenciaAtribuicaoRecord(
         @Positive(
                 message = "Alvo da abrangencia deve ser positivo."
         )
-        Long idAlvo
+        @IdentificadorJson Long idAlvo
 
 ) {
 }

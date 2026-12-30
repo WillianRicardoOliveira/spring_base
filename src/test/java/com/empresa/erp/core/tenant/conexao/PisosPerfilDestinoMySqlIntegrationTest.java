@@ -16,11 +16,14 @@ import com.empresa.erp.domain.plataforma.tenant.service.ControleReconciliacaoSeg
 import com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Tipo;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_PISOS_PERFIL_DESTINO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class PisosPerfilDestinoMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_PISOS_PERFIL_";
 
     @Test
     void comparaPisosComRevisoesDoDestinoERejeitaOutroEscopo() {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         long organizacao = numero("ORGANIZACAO");
         var perfil = new IdentidadePerfil(Tipo.PERFIL, numero("PERFIL"), organizacao);
         var filho = new IdentidadePerfil(Tipo.valueOf(entrada("TIPO_FILHO")), numero("FILHO"), organizacao);

@@ -22,6 +22,7 @@ import com.empresa.erp.domain.base.model.StatusEnum;
 })
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @ContextConfiguration(classes = UsuarioLoginTentativaRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class UsuarioLoginTentativaRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

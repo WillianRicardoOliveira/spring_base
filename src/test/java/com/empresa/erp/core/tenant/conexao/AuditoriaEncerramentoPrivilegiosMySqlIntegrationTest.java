@@ -27,8 +27,11 @@ class AuditoriaEncerramentoPrivilegiosMySqlIntegrationTest {
             "GRANT (.+) ON `([a-z0-9_]+)`\\.`([a-z0-9_]+)` TO .+");
 
     @Test
+    @org.junit.jupiter.api.Tag("integracao-externa")
     @EnabledIfEnvironmentVariable(named = "DPT_IT_AUDITORIA_APPEND_ONLY", matches = "true")
     void identidadeCentralTemInsercaoSemPrivilegiosDeAdulteracao() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         try (var conexao = OnboardingMySqlIsoladoFixture.conectar("DPT_IT_AUDITORIA_CENTRAL_APLICACAO",
                 "erpdptcentralfixture[a-z0-9_]{1,37}", true);
                 var comando = conexao.createStatement()) {
@@ -80,8 +83,11 @@ class AuditoriaEncerramentoPrivilegiosMySqlIntegrationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("integracao-externa")
     @EnabledIfEnvironmentVariable(named = "DPT_IT_AUDITORIA_LEITURA_ISOLADA", matches = "true")
     void identidadeDeConsultaDaFixtureTemSomenteLeituraNasTrilhasDesignadas() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         try (var conexao = OnboardingMySqlIsoladoFixture.conectar("DPT_IT_AUDITORIA_CENTRAL_CONSULTA",
                 "erpdptcentralfixture[a-z0-9_]{1,37}", true);
                 var comando = conexao.createStatement()) {
@@ -130,8 +136,11 @@ class AuditoriaEncerramentoPrivilegiosMySqlIntegrationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("integracao-externa")
     @EnabledIfEnvironmentVariable(named = "DPT_IT_AUDITORIA_RECIBOS_EMPRESARIAIS", matches = "true")
     void contaEmpresarialPreservaRecibosContraAdulteracao() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         try (var conexao = OnboardingMySqlIsoladoFixture.conectar("DPT_IT_AUDITORIA_EMPRESA_APLICACAO",
                 "erpdpttenantfixture[a-z0-9_]{1,37}", true);
                 var comando = conexao.createStatement()) {

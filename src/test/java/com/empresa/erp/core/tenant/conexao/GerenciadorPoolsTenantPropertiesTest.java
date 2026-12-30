@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Configuration;
  * empresariais, sem inicializar pools ou conectar a bancos de dados.
  */
 @ExtendWith(OutputCaptureExtension.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class GerenciadorPoolsTenantPropertiesTest {
 
     private static final String SENHA_TRUSTSTORE_TESTE =

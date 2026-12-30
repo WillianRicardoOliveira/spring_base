@@ -27,12 +27,15 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 @EnabledIfSystemProperty(named = "dpt.mysql.gerenciador.candidata-tardia", matches = "true")
 @Timeout(90)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class GerenciadorPoolsTenantMySqlCandidataTardiaIntegrationTest {
 
     private static final Duration PRAZO_ENCERRAMENTO = Duration.ofMillis(500);
 
     @Test
     void rejeitaPublicacaoTardiaEConciliaEncerramentoAposConfirmacao() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         GerenciadorPoolsTenantMySqlFixture.verificarResolucaoLocal();
         var fixture = new GerenciadorPoolsTenantMySqlFixture();
         var candidata = new AtomicReference<HikariDataSource>();

@@ -627,6 +627,205 @@ class UsuarioSessaoServiceTest {
         configurarServico(origem);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void logoutWebAposRotacaoBloqueiaASessaoOriginalSemUsarORefreshAnterior() {
+        usarPlataforma();
+        var usuario = criarUsuario(1L, "usuario@example.invalid");
+        var sessao = criarSessao(usuario, service.gerarHash("anterior"), "jti");
+        byte[] prova = new byte[32];
+        sessao.vincularRevogacao(prova);
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(service.gerarHash("anterior"), StatusEnum.ATIVO))
+                .thenReturn(Optional.of(sessao));
+        when(tokenSecurity.gerarTokenComJti(usuario)).thenReturn(new TokenGeradoSecurity("jwt", "novo"));
+        var renovada = service.renovarSessao("anterior", prova);
+        assertThat(renovada.refreshToken()).isNotEqualTo("anterior");
+        TypedQuery<UsuarioSessaoModel> busca = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManagerPlataforma.createQuery(contains("s.revogacaoTokenHash"), eq(UsuarioSessaoModel.class)))
+                .thenReturn(busca);
+        when(busca.getSingleResultOrNull()).thenReturn(sessao);
+        service.revogarSessaoWeb(prova);
+        verify(busca).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        assertThat(sessao.estaAtiva()).isFalse();
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(sessao.getRefreshTokenHash(), StatusEnum.ATIVO))
+                .thenReturn(Optional.of(sessao));
+        assertThatThrownBy(() -> service.renovarSessao(renovada.refreshToken(), prova))
+                .isInstanceOf(RefreshTokenException.class);
+    }
+
+    @Test
+    void recusaDowngradeETrocaDaProvaSemAlterarSessao() {
+        usarPlataforma();
+        var sessao = criarSessao(criarUsuario(1L, "usuario@example.invalid"), service.gerarHash("web"), "jti");
+        var prova = new byte[32];
+        sessao.vincularRevogacao(prova);
+        prova[0] = 1;
+        when(sessoesPlataforma.findByRefreshTokenHashAndStatus(service.gerarHash("web"), StatusEnum.ATIVO))
+                .thenReturn(Optional.of(sessao));
+        assertThatThrownBy(() -> service.renovarSessao("web")).isInstanceOf(RefreshTokenException.class);
+        assertThatThrownBy(() -> service.renovarSessao("web", prova)).isInstanceOf(RefreshTokenException.class);
+        assertThatThrownBy(() -> service.revogarSessao("web")).isInstanceOf(RefreshTokenException.class);
+        assertThat(sessao.estaAtiva()).isTrue();
+        assertThat(sessao.getAccessTokenJti()).isEqualTo("jti");
+        verifyNoInteractions(tokenSecurity);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1})
+    @SuppressWarnings("unchecked")
+    void reciboERevogacaoCompartilhamTransacaoDoTenant(int inseridos) {
+        var produtor = mock(ProdutorLogoutTenant.class);
+        ReflectionTestUtils.setField(service, "produtorLogout", produtor);
+        var evento = mock(com.empresa.erp.domain.plataforma.tenant.service.DiarioRevogacaoTenant.Evento.class);
+        when(evento.id()).thenReturn(java.util.UUID.randomUUID());
+        when(produtor.reservar(9L, 1L, 7L, 1L)).thenReturn(evento);
+        String recibo = "a".repeat(64);
+        when(produtor.recibo(evento)).thenReturn(recibo);
+        var alvo = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+        when(entityManagerTenant.createNativeQuery(contains("WHERE revogacao_token_hash ="))).thenReturn(alvo);
+        when(alvo.getSingleResultOrNull()).thenReturn(new Object[]{7L, 1L, 1L});
+        var gravacao = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+        when(entityManagerTenant.createNativeQuery(contains("INSERT INTO tenant_recibo_revogacao_sessao")))
+                .thenReturn(gravacao);
+        when(gravacao.executeUpdate()).thenReturn(inseridos);
+        var prova = new byte[32];
+        var sessao = criarSessao(criarUsuario(1L, "usuario@example.invalid"), "rotacionado", "jti");
+        sessao.vincularRevogacao(prova);
+        ReflectionTestUtils.setField(sessao, "id", 7L);
+        TypedQuery<UsuarioSessaoModel> busca = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManagerTenant.createQuery(contains("s.revogacaoTokenHash"), eq(UsuarioSessaoModel.class)))
+                .thenReturn(busca);
+        when(busca.getSingleResultOrNull()).thenReturn(sessao);
+        if (inseridos == 1) {
+            service.revogarSessaoWeb(prova);
+            var ordem = inOrder(produtor, busca, gravacao, transacaoTenant);
+            ordem.verify(produtor).reservar(9L, 1L, 7L, 1L);
+            ordem.verify(busca).setLockMode(LockModeType.PESSIMISTIC_WRITE);
+            ordem.verify(gravacao).executeUpdate();
+            ordem.verify(transacaoTenant).commit(any());
+            ordem.verify(produtor).confirmar(evento, recibo);
+        } else {
+            assertThatThrownBy(() -> service.revogarSessaoWeb(prova)).isInstanceOf(IllegalStateException.class);
+            verify(transacaoTenant).rollback(any());
+            verify(produtor, never()).confirmar(any(), any());
+        }
+        verifyNoInteractions(transacaoPlataforma, entityManagerPlataforma);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rejeitaSessaoDivergenteAposReservaSemLogoutAnterior() {
+        var produtor = mock(ProdutorLogoutTenant.class);
+        ReflectionTestUtils.setField(service, "produtorLogout", produtor);
+        var evento = ProdutorLogoutTenant.eventoLogout(9L, 1L, 7L, 1L, 1L);
+        when(produtor.reservar(9L, 1L, 7L, 1L)).thenReturn(evento);
+        when(produtor.recibo(evento)).thenReturn("a".repeat(64));
+
+        var ativa = mock(Query.class, RETURNS_SELF);
+        var inativa = mock(Query.class, RETURNS_SELF);
+        when(entityManagerTenant.createNativeQuery(contains("revogacao_token_hash = :hash AND status = :ativo")))
+                .thenReturn(ativa);
+        when(entityManagerTenant.createNativeQuery(contains("revogacao_token_hash = :hash AND status = :inativo")))
+                .thenReturn(inativa);
+        when(ativa.getSingleResultOrNull()).thenReturn(new Object[]{7L, 1L, 1L});
+        when(inativa.getSingleResultOrNull()).thenReturn(null);
+
+        var prova = new byte[32];
+        var sessao = criarSessao(criarUsuario(1L, "usuario@example.invalid"), "rotacionado", "jti");
+        sessao.vincularRevogacao(prova);
+        ReflectionTestUtils.setField(sessao, "id", 8L);
+        TypedQuery<UsuarioSessaoModel> busca = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManagerTenant.createQuery(contains("s.revogacaoTokenHash"), eq(UsuarioSessaoModel.class)))
+                .thenReturn(busca);
+        when(busca.getSingleResultOrNull()).thenReturn(sessao);
+
+        assertThatThrownBy(() -> service.revogarSessaoWeb(prova)).isInstanceOf(RefreshTokenException.class);
+
+        var ordem = inOrder(ativa, transacaoTenant, produtor, busca, inativa);
+        ordem.verify(ativa).getSingleResultOrNull();
+        ordem.verify(transacaoTenant).commit(any());
+        ordem.verify(produtor).reservar(9L, 1L, 7L, 1L);
+        ordem.verify(produtor).recibo(evento);
+        ordem.verify(busca).setLockMode(LockModeType.PESSIMISTIC_WRITE);
+        ordem.verify(busca).getSingleResultOrNull();
+        ordem.verify(transacaoTenant).rollback(any());
+        ordem.verify(inativa).setParameter("hash", prova);
+        ordem.verify(inativa).getSingleResultOrNull();
+        ordem.verify(transacaoTenant).rollback(any());
+
+        assertThat(sessao.getStatus()).isEqualTo(StatusEnum.ATIVO);
+        assertThat(sessao.getRevogadoEm()).isNull();
+        verify(entityManagerTenant, never()).createNativeQuery(contains("INSERT INTO tenant_recibo_revogacao_sessao"));
+        verify(produtor, never()).confirmar(any(), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(produtor);
+        verifyNoInteractions(transacaoPlataforma, entityManagerPlataforma);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"valido", "ausente", "divergente", "geracao", "diario"})
+    void repeticaoEmpresarialExigeReciboDaMesmaGeracaoEConfirmacaoDoDiario(String caso) {
+        var produtor = mock(ProdutorLogoutTenant.class);
+        ReflectionTestUtils.setField(service, "produtorLogout", produtor);
+        var evento = ProdutorLogoutTenant.eventoLogout(9L, 1L, 7L, 1L, 1L);
+        String recibo = "a".repeat(64);
+        when(produtor.recibo(evento)).thenReturn(recibo);
+        var prova = new byte[32];
+        var ativa = mock(Query.class, RETURNS_SELF);
+        var inativa = mock(Query.class, RETURNS_SELF);
+        var leitura = mock(Query.class, RETURNS_SELF);
+        when(entityManagerTenant.createNativeQuery(contains("revogacao_token_hash = :hash AND status = :ativo")))
+                .thenReturn(ativa);
+        when(entityManagerTenant.createNativeQuery(contains("revogacao_token_hash = :hash AND status = :inativo")))
+                .thenReturn(inativa);
+        when(inativa.getSingleResultOrNull()).thenReturn(new Object[]{7L, 1L, 1L});
+        when(entityManagerTenant.createNativeQuery(contains("SELECT recibo_sha256"))).thenReturn(leitura);
+        if ("geracao".equals(caso)) when(geracaoBloqueada.getSingleResultOrNull()).thenReturn(2L);
+        if (!"ausente".equals(caso)) {
+            when(leitura.getSingleResultOrNull()).thenReturn("divergente".equals(caso)
+                    ? new byte[32] : java.util.HexFormat.of().parseHex(recibo));
+        }
+        if ("diario".equals(caso)) {
+            org.mockito.Mockito.doThrow(new IllegalStateException("Diario indisponivel"))
+                    .when(produtor).confirmar(evento, recibo);
+        }
+        if ("valido".equals(caso)) {
+            service.revogarSessaoWeb(prova);
+        } else {
+            assertThatThrownBy(() -> service.revogarSessaoWeb(prova)).isInstanceOf(IllegalStateException.class);
+        }
+        verify(inativa).setParameter("hash", prova);
+        if ("valido".equals(caso) || "diario".equals(caso)) {
+            var ordem = inOrder(leitura, transacaoTenant, produtor);
+            ordem.verify(leitura).getSingleResultOrNull();
+            ordem.verify(transacaoTenant).commit(any());
+            ordem.verify(produtor).confirmar(evento, recibo);
+        } else {
+            verify(transacaoTenant).rollback(any());
+            verify(produtor, never()).confirmar(any(), any());
+        }
+        verify(produtor, never()).reservar(9L, 1L, 7L, 1L);
+        verify(entityManagerTenant, never()).createNativeQuery(contains("INSERT INTO tenant_recibo_revogacao_sessao"));
+        verifyNoInteractions(transacaoPlataforma, entityManagerPlataforma);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void repeticaoExigeEvidenciaDaMesmaSessaoRevogada() {
+        usarPlataforma();
+        TypedQuery<UsuarioSessaoModel> ativa = mock(TypedQuery.class, RETURNS_SELF);
+        TypedQuery<Long> encerrada = mock(TypedQuery.class, RETURNS_SELF);
+        when(entityManagerPlataforma.createQuery(contains("s.revogacaoTokenHash"), eq(UsuarioSessaoModel.class)))
+                .thenReturn(ativa);
+        when(entityManagerPlataforma.createQuery(contains("s.revogadoEm is not null"), eq(Long.class)))
+                .thenReturn(encerrada);
+        when(encerrada.getSingleResultOrNull()).thenReturn(null, 7L);
+        byte[] prova = new byte[32];
+        assertThatThrownBy(() -> service.revogarSessaoWeb(prova)).isInstanceOf(RefreshTokenException.class);
+        service.revogarSessaoWeb(prova);
+        verify(encerrada, org.mockito.Mockito.times(2)).setParameter("hash", prova);
+        verifyNoInteractions(transacaoTenant, entityManagerTenant);
+    }
+
     private void configurarServico(ContextoOrigemPersistencia origem) {
         service = new UsuarioSessaoService(
                 repository, tokenSecurity, sessoesPlataforma, origem,

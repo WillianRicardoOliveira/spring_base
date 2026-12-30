@@ -71,6 +71,7 @@ class CoberturaChecksumsMySqlShellTenantTest {
         assertNull(fontes.verificacao(alvo, prazo()));
     }
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void decodificaExemplarNativoERecusaContagemDivergente() throws IOException {
         Path metadado = pasta.resolve("@.checksums.json");

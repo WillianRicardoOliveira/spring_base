@@ -218,6 +218,30 @@ class ContextoOrganizacaoFilterTest {
     }
 
     @Test
+    void preservaOrganizacaoTextualSemArredondamento() throws Exception {
+        autenticarUsuario();
+        var request = criarRequestComOrganizacao("9007199254740993");
+        request.addHeader("X-ERP-Contrato", "2");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, filterChain);
+        verify(contextoOrganizacaoService).definir(9007199254740993L);
+        verify(autoridadesOrganizacaoService).buscar(ID_USUARIO, 9007199254740993L);
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void rejeitaOrganizacaoDuplicadaAntesDeConsultarAutoridades() throws Exception {
+        autenticarUsuario();
+        var request = criarRequestComOrganizacao("10");
+        request.addHeader("X-ERP-Contrato", "2");
+        request.addHeader("X-Organizacao-Id", "11");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, filterChain);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(contextoOrganizacaoService, autoridadesOrganizacaoService, filterChain);
+    }
+
+    @Test
     @DisplayName(
             "Deve aceitar espaços ao redor do id"
     )

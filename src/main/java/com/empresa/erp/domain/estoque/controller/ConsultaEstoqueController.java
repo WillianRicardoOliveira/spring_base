@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.estoque.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -86,13 +88,13 @@ public class ConsultaEstoqueController {
     ) {}
 
     public record MovimentoResposta(
-            Long id,
+            @IdentificadorJson Long id,
             MovimentoEstoqueModel.Tipo tipo,
             String quantidade,
-            Long idUnidadeMedida,
-            Long idUsuario,
+            @IdentificadorJson Long idUnidadeMedida,
+            @IdentificadorJson Long idUsuario,
             String referenciaOrigem,
-            Long idMovimentoOriginal,
+            @IdentificadorJson Long idMovimentoOriginal,
             String motivoEstorno,
             LocalDateTime registradoEm,
             boolean entradaEstornada
@@ -108,6 +110,6 @@ public class ConsultaEstoqueController {
         }
     }
 
-    public record SaldoResposta(long idEstabelecimento, long idProduto, Long idUnidadeMedida,
+    public record SaldoResposta(@IdentificadorJson long idEstabelecimento, @IdentificadorJson long idProduto, @IdentificadorJson Long idUnidadeMedida,
             String codigoUnidadeMedida, String saldoFisico) {}
 }

@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.cadastro.produto.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.base.record.AuditoriaRecord;
 import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
@@ -19,8 +21,8 @@ import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
  * @param descricaoUnidadeMedida descrição da Unidade de Medida
  * @param estocavel indica se o produto foi habilitado para controle de estoque
  */
-public record DetalheProdutoRecord(Long id, String codigo, String nome, String descricao,
-        StatusEnum status, AuditoriaRecord auditoria, Long unidadeMedida,
+public record DetalheProdutoRecord(@IdentificadorJson Long id, String codigo, String nome, String descricao,
+        StatusEnum status, AuditoriaRecord auditoria, @IdentificadorJson Long unidadeMedida,
         String codigoUnidadeMedida, String descricaoUnidadeMedida, boolean estocavel) {
 
     /**

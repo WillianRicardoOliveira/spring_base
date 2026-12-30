@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
                 "app.tenant.provisionamento.fluxo-convite.retencao-cron=-"})
 @EnabledIfEnvironmentVariable(named = "DPT_IT_GERACAO_CORRIDA_ISOLADA", matches = "true")
 @Timeout(90)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class GeracaoSessaoCorridaMySqlIntegrationTest {
 
     @Autowired
@@ -64,7 +65,7 @@ class GeracaoSessaoCorridaMySqlIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build();
         var json = JsonMapper.builder().build();
         String login = json.writeValueAsString(Map.of("email", entrada("EMAIL"), "senha", entrada("SENHA")));
-        String corpo = mvc.perform(post("/login").header("Host", hostTenant)
+        String corpo = mvc.perform(post("/login").secure(true).header("Host", hostTenant)
                 .contentType(MediaType.APPLICATION_JSON).content(login))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String refresh = json.readTree(corpo).path("refreshToken").asText();
@@ -86,12 +87,12 @@ class GeracaoSessaoCorridaMySqlIntegrationTest {
 
         var executor = Executors.newFixedThreadPool(2);
         try {
-            var loginAntigo = executor.submit(() -> mvc.perform(post("/login").header("Host", hostTenant)
+            var loginAntigo = executor.submit(() -> mvc.perform(post("/login").secure(true).header("Host", hostTenant)
                     .contentType(MediaType.APPLICATION_JSON).content(login)).andReturn().getResponse());
-            var refreshAntigo = executor.submit(() -> mvc.perform(post("/login/refresh").header("Host", hostTenant)
+            var refreshAntigo = executor.submit(() -> mvc.perform(post("/login/refresh").secure(true).header("Host", hostTenant)
                     .contentType(MediaType.APPLICATION_JSON).content(renovacao)).andReturn().getResponse());
             assertTrue(capturadas.await(10, TimeUnit.SECONDS), "Gerações antigas não foram capturadas.");
-            mvc.perform(post("/plataforma/tenant/{id}/suspensao", tenant).header("Host", hostPlataforma)
+            mvc.perform(post("/plataforma/tenant/{id}/suspensao", tenant).secure(true).header("Host", hostPlataforma)
                     .header("Authorization", "Bearer " + entrada("TOKEN_SUSPENSAO"))).andExpect(status().isOk());
             var pendentes = checkpoint.pendentes(0);
             assertEquals(1, pendentes.size());
@@ -100,7 +101,7 @@ class GeracaoSessaoCorridaMySqlIntegrationTest {
             acionador.processar();
             assertTrue(checkpoint.pendentes(0).isEmpty(), "O lote da fixture precisa concluir a revogação.");
             mvc.perform(post("/plataforma/tenant/{id}/suspensoes/{revisao}/reativacao", tenant, pendencia.revisao())
-                    .header("Host", hostPlataforma).header("Authorization", "Bearer " + entrada("TOKEN_REATIVACAO")))
+                    .secure(true).header("Host", hostPlataforma).header("Authorization", "Bearer " + entrada("TOKEN_REATIVACAO")))
                     .andExpect(status().isOk());
 
             liberar.countDown();
@@ -111,7 +112,7 @@ class GeracaoSessaoCorridaMySqlIntegrationTest {
                 assertTrue(!rejeitada.hasNonNull("token") && !rejeitada.hasNonNull("refreshToken"),
                         "Operação antiga não pode emitir tokens.");
             }
-            mvc.perform(post("/login").header("Host", hostTenant).contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/login").secure(true).header("Host", hostTenant).contentType(MediaType.APPLICATION_JSON)
                     .content(login)).andExpect(status().isOk());
         } finally {
             liberar.countDown();
@@ -179,7 +180,7 @@ class GeracaoSessaoCorridaMySqlIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build();
         String login = JsonMapper.builder().build().writeValueAsString(
                 Map.of("email", entrada("EMAIL"), "senha", entrada("SENHA")));
-        return mvc.perform(post("/login").header("Host", host("HOST_TENANT"))
+        return mvc.perform(post("/login").secure(true).header("Host", host("HOST_TENANT"))
                 .contentType(MediaType.APPLICATION_JSON).content(login)).andReturn().getResponse();
     }
 

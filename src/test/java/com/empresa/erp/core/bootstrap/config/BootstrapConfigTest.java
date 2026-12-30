@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+@org.junit.jupiter.api.Tag("integracao-interna")
 class BootstrapConfigTest {
 
     private final ApplicationContextRunner contextRunner =

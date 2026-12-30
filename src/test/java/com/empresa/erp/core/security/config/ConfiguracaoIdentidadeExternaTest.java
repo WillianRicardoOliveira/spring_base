@@ -28,6 +28,7 @@ import com.empresa.erp.core.security.service.ValidadorCredencialExterna;
 import com.empresa.erp.core.tenant.contexto.ContextoOrigemPersistencia;
 import com.empresa.erp.core.tenant.contexto.ContextoTenant;
 
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ConfiguracaoIdentidadeExternaTest {
 
     private static final String PREFIXO = "app.security.identidade-externa.";

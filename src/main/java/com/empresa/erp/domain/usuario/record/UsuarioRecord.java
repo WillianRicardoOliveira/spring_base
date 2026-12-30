@@ -13,4 +13,10 @@ public record UsuarioRecord(
     @NotBlank(message = "{usuario.senha.obrigatorio}")
     @SenhaForte
     String senha
-) {}
+) {
+
+    @Override
+    public String toString() {
+        return "UsuarioRecord[protegido]";
+    }
+}

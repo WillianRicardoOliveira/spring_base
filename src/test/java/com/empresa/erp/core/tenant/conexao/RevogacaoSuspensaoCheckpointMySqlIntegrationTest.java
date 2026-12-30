@@ -22,6 +22,7 @@ import com.empresa.erp.ApplicationDptIsolado;
                 "app.tenant.revogacao.cron=-", "app.tenant.provisionamento.acionamento.habilitado=false",
                 "app.tenant.provisionamento.fluxo-convite.retencao-cron=-"})
 @EnabledIfEnvironmentVariable(named = "DPT_IT_REVOGACAO_INTERRUPCAO_ISOLADA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class RevogacaoSuspensaoCheckpointMySqlIntegrationTest {
 
     @Autowired

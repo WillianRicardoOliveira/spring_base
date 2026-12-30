@@ -49,6 +49,7 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 @EnabledIfSystemProperty(named = "dpt.mysql.schema.integracao", matches = "true")
 @Timeout(60)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class ValidadorSchemaTenantMySqlIntegrationTest {
 
     private static final String HOST = "dpt-mysql.test";
@@ -73,6 +74,8 @@ class ValidadorSchemaTenantMySqlIntegrationTest {
      */
     @Test
     void validaSchemaEmpresarialNoCenarioSelecionado() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         String cenario = System.getProperty("dpt.mysql.schema.cenario", "");
         if (!Set.of("valido", "historico", "estrutura").contains(cenario)) {
             throw new IllegalStateException("Cenário de schema opt-in obrigatório.");

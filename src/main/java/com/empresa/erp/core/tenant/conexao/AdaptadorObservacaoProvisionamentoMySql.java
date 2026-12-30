@@ -771,7 +771,8 @@ public final class AdaptadorObservacaoProvisionamentoMySql implements EfeitosExt
 
         Duration limite = prazo.compareTo(prazoMaximo) < 0 ? prazo : prazoMaximo;
         long expira = System.nanoTime() + limite.toNanos();
-        var tarefa = new FutureTask<>(() -> operacao.apply(expira));
+        var trabalho = IdentidadesPlataforma.capturarFinalidade(() -> operacao.apply(expira));
+        var tarefa = new FutureTask<>(trabalho::get);
         try {
             Thread worker = new Thread(null, () -> {
                 try {

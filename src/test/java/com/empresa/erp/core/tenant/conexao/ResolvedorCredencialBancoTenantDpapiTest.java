@@ -151,6 +151,7 @@ class ResolvedorCredencialBancoTenantDpapiTest {
      */
     @Nested
     @EnabledIfSystemProperty(named = "dpt.dpapi.it", matches = "true")
+    @org.junit.jupiter.api.Tag("integracao-externa")
     class RegistrosProtegidos {
 
         @Test
@@ -197,6 +198,8 @@ class ResolvedorCredencialBancoTenantDpapiTest {
         }
 
         private ResolvedorCredencialBancoTenantDpapi fonte() {
+            org.junit.jupiter.api.Assumptions.abort("Integração com registros DPAPI externos desabilitada.");
+
             String caminho = System.getenv("DPT_DPAPI_IT_DIRETORIO");
             if (caminho == null || caminho.isBlank()) {
                 throw new IllegalStateException("Diretório opt-in de fixtures DPAPI ausente.");

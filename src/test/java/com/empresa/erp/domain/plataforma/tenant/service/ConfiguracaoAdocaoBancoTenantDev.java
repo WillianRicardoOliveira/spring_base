@@ -11,8 +11,8 @@ import java.util.function.Function;
 import org.hibernate.SessionFactory;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.CacheControl;
@@ -40,7 +40,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
-@Configuration(proxyBeanMethods = false)
+@TestConfiguration(proxyBeanMethods = false)
 @Profile("dev")
 @ConditionalOnProperty(name = "app.tenant.adocao-dev.habilitada", havingValue = "true")
 public class ConfiguracaoAdocaoBancoTenantDev {

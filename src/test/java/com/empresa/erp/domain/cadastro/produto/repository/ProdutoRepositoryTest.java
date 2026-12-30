@@ -42,6 +42,7 @@ import jakarta.persistence.EntityManager;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = ProdutoRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ProdutoRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

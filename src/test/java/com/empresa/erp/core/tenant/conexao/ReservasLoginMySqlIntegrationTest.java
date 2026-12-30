@@ -27,6 +27,7 @@ import com.empresa.erp.domain.plataforma.acesso.usuarioLoginTentativa.repository
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_RESERVAS_LOGIN_ISOLADO", matches = "true")
 @Timeout(45)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class ReservasLoginMySqlIntegrationTest {
 
     @Autowired

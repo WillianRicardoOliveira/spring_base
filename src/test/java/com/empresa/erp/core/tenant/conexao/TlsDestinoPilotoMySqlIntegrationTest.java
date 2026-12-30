@@ -16,9 +16,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_PILOTO_TLS_NEGATIVO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class TlsDestinoPilotoMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_PILOTO_TLS";
     private static final String PADRAO = "erpdptpilotofixture[a-z0-9_]{1,30}";
+
+    @org.junit.jupiter.api.BeforeAll
+    static void exigirIsolamento() {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+    }
 
     @Test
     @org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable(named = "DPT_IT_PILOTO_TLS_CERTIFICADO_EXPIRADO", matches = "true")

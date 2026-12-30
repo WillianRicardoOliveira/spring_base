@@ -97,6 +97,25 @@ class AutenticacaoExternaServiceTest {
         verifyNoInteractions(central ? emTenant : emPlataforma, central ? txTenant : txPlataforma);
     }
 
+    @ParameterizedTest
+    @EnumSource(Origem.class)
+    void vinculaRevogacaoWebNaTransacaoExterna(Origem origem) {
+        boolean central = origem == Origem.PLATAFORMA;
+        selecionar(origem);
+        var em = central ? emPlataforma : emTenant;
+        var tx = central ? txPlataforma : txTenant;
+        var dados = prepararEmissao(em);
+        byte[] hash = new byte[32];
+        when(sessoes.criarSessaoExterna(dados.usuario(), dados.vinculo(), "jti", null, null, null, hash))
+                .thenReturn("renovacao");
+        var resposta = service.autenticar(CREDENCIAL, null, null, hash);
+        var ordem = inOrder(sessoes, tx);
+        ordem.verify(sessoes).criarSessaoExterna(dados.usuario(), dados.vinculo(), "jti", null, null, null, hash);
+        ordem.verify(tx).commit(any());
+        assertThat(resposta.refreshToken()).isEqualTo("renovacao");
+        verifyNoInteractions(central ? emTenant : emPlataforma, central ? txTenant : txPlataforma);
+    }
+
     @Test
     void rejeitaCredencialSemAbrirTransacao() {
         selecionar(Origem.PLATAFORMA);

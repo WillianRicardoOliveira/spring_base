@@ -10,4 +10,9 @@ public record AceiteConviteOrganizacaoUsuarioExistenteRecord(
         String token
 
 ) {
+
+    @Override
+    public String toString() {
+        return "AceiteConviteOrganizacaoUsuarioExistenteRecord[protegido]";
+    }
 }

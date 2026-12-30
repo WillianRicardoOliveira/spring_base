@@ -43,6 +43,7 @@ import jakarta.servlet.Filter;
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @Import(ConfiguracaoRetiradaEncerramentoTenant.class)
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ENCERRAMENTO_CONCORRENCIA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class IntencaoRetiradaConcorrenciaMySqlIntegrationTest {
 
     @Autowired private Environment ambiente;
@@ -77,7 +78,7 @@ class IntencaoRetiradaConcorrenciaMySqlIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build();
         String rota = "/plataforma/tenant/{tenant}/encerramento/revisoes/{revisao}/recursos/INTEGRACAO/{referencia}/retirada";
         java.util.concurrent.Callable<Integer> requisicao = () -> mvc.perform(post(rota, tenant, revisao, referencia)
-                .header("Host", host).header("Authorization", "Bearer " + token)).andReturn().getResponse().getStatus();
+                .secure(true).header("Host", host).header("Authorization", "Bearer " + token)).andReturn().getResponse().getStatus();
         var pool = Executors.newSingleThreadExecutor();
         try {
             var primeiro = pool.submit(requisicao);
@@ -120,7 +121,7 @@ class IntencaoRetiradaConcorrenciaMySqlIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build();
         var resposta = mvc.perform(post(
                 "/plataforma/tenant/{tenant}/encerramento/revisoes/{revisao}/recursos/INTEGRACAO/{referencia}/retirada",
-                tenant, revisao, referencia).header("Host", host).header("Authorization", "Bearer " + entrada("TOKEN")))
+                tenant, revisao, referencia).secure(true).header("Host", host).header("Authorization", "Bearer " + entrada("TOKEN")))
                 .andReturn().getResponse();
         assertEquals(200, resposta.getStatus());
         verify(integracoes).observar(any());

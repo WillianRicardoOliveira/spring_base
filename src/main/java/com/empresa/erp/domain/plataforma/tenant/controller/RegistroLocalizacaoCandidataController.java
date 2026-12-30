@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.tenant.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -70,7 +72,7 @@ public class RegistroLocalizacaoCandidataController {
                 || "localizacao_banco_tenant.uk_localizacao_servidor_banco".equals(chave);
     }
 
-    public record Dados(@NotNull @Positive Long servidorId, @NotBlank @Size(max = 64) String banco,
+    public record Dados(@NotNull @Positive @IdentificadorJson Long servidorId, @NotBlank @Size(max = 64) String banco,
             @NotBlank @Size(max = 255) String referenciaCredencial, @NotBlank @Size(max = 50) String versaoSchema) {
         @Override
         public String toString() {

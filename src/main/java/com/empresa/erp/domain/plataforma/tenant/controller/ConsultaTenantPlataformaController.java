@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.tenant.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -42,7 +44,7 @@ public class ConsultaTenantPlataformaController {
     }
 
     public record TenantResumo(
-            Long id,
+            @IdentificadorJson Long id,
             String subdominio,
             EstadoCicloVidaTenant estadoCicloVida,
             boolean acessoHabilitado

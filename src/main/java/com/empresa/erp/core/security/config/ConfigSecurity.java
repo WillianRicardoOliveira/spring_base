@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -36,6 +37,9 @@ import com.empresa.erp.core.security.handler.AutenticacaoEntryPoint;
 import com.empresa.erp.core.security.service.AutoridadesOrganizacaoService;
 import com.empresa.erp.core.security.service.AutoridadesPlataformaService;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 
@@ -59,6 +63,17 @@ public class ConfigSecurity {
 
     @Value("${app.security.swagger-public:false}")
     private boolean swaggerPublic;
+
+    Filter exigirHttps() {
+        return (request, response, chain) -> {
+            if (!request.isSecure()) {
+                acessoNegadoHandler.handle((HttpServletRequest) request, (HttpServletResponse) response,
+                        new AccessDeniedException("HTTPS obrigatório"));
+                return;
+            }
+            chain.doFilter(request, response);
+        };
+    }
 
     @Bean
     SecurityFilterChain securityFilterChain(
@@ -126,8 +141,8 @@ public class ConfigSecurity {
                     if (!CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)) {
                         return false;
                     }
-                    // Os fluxos públicos recebem dados explícitos em JSON e não leem
-                    // cookies. Requisições simples de formulário exigem proteção CSRF.
+                    // SessaoWeb exige origem HTTPS autorizada e cabeçalho não simples antes de ler cookies.
+                    // As rotas JSON legadas não usam cookies.
                     return credenciaisEmJson.matches(request) && !conteudoJson(request.getContentType());
                 }))
                 .cors(Customizer.withDefaults())
@@ -146,12 +161,12 @@ public class ConfigSecurity {
                 .authorizeHttpRequests(req -> {
                     req.requestMatchers(
                             HttpMethod.POST,
-                            "/login/sso"
+                            "/login/sso", "/login/web/sso"
                     ).denyAll();
 
                     req.requestMatchers(
                             HttpMethod.POST,
-                            "/login"
+                            "/login", "/login/web", "/login/web/refresh", "/login/web/logout"
                     ).permitAll();
 
                     req.requestMatchers(
@@ -190,6 +205,7 @@ public class ConfigSecurity {
                         resolucaoTenantFilter,
                         CorsFilter.class
                 )
+                .addFilterBefore(exigirHttps(), ResolucaoTenantFilter.class)
                 .addFilterBefore(
                         filter,
                         UsernamePasswordAuthenticationFilter.class

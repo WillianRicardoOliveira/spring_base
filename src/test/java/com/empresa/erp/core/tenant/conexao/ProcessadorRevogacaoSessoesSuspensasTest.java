@@ -72,8 +72,12 @@ class ProcessadorRevogacaoSessoesSuspensasTest {
         lote.add(new CheckpointRevogacaoSessoesTenant.LinhaPendencia(11, pendencia));
         when(checkpoint.lotePendencias(0)).thenReturn(lote);
         when(checkpoint.lotePendencias(11)).thenReturn(java.util.List.of());
+        var identidades = new IdentidadesPlataforma(mock(com.zaxxer.hikari.HikariDataSource.class),
+                new org.springframework.mock.env.MockEnvironment());
+        var finalidade = identidades.new Finalidade(mock(javax.sql.DataSource.class),
+                GrantsProvisionamentoTenant.FluxoAuditoria.REVOGACAO, "central", "servico@host", "servidor", 0);
         var acionador = new ConfiguracaoRevogacaoSuspensaoIsolada.AcionadorRevogacao(
-                checkpoint, conexoes, java.time.Duration.ofSeconds(5), (item, prazo) -> true);
+                checkpoint, conexoes, java.time.Duration.ofSeconds(5), (item, prazo) -> true, finalidade);
         acionador.processar();
         acionador.processar();
         acionador.processar();

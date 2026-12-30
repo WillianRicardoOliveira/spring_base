@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.acesso.usuarioPerfil.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.acesso.abrangencia.record.AbrangenciaAtribuicaoRecord;
 
 import jakarta.validation.Valid;
@@ -14,7 +16,7 @@ public record UsuarioPerfilRecord(
         @Positive(
                 message = "Usuario deve possuir identificador positivo."
         )
-        Long idUsuario,
+        @IdentificadorJson Long idUsuario,
 
         @NotNull(
                 message = "{usuario.perfil.perfil.obrigatorio}"
@@ -22,7 +24,7 @@ public record UsuarioPerfilRecord(
         @Positive(
                 message = "Perfil deve possuir identificador positivo."
         )
-        Long idPerfil,
+        @IdentificadorJson Long idPerfil,
 
         @Valid
         AbrangenciaAtribuicaoRecord abrangencia

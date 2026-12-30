@@ -1,14 +1,16 @@
 package com.empresa.erp.domain.acesso.usuarioEmpresa.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.acesso.usuarioEmpresa.model.UsuarioEmpresaModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.base.record.AuditoriaRecord;
 
 public record DetalheUsuarioEmpresaRecord(
-        Long id,
-        Long idUsuario,
+        @IdentificadorJson Long id,
+        @IdentificadorJson Long idUsuario,
         String usuario,
-        Long idEmpresa,
+        @IdentificadorJson Long idEmpresa,
         String empresa,
         Boolean todosEstabelecimentos,
         StatusEnum status,

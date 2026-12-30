@@ -47,6 +47,7 @@ import com.empresa.erp.domain.cadastro.marca.service.MarcaService;
 /**
  * Verifica contratos HTTP e permissões por método com serviço simulado, sem os filtros de autenticação da aplicação.
  */
+@org.junit.jupiter.api.Tag("integracao-interna")
 class MarcaControllerTest {
 
     private AnnotationConfigApplicationContext contexto;

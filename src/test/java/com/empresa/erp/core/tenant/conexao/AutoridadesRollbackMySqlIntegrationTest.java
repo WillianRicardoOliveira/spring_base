@@ -29,6 +29,7 @@ import jakarta.servlet.Filter;
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS,
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_ROLLBACK_AUTORIDADES", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class AutoridadesRollbackMySqlIntegrationTest {
 
     @Autowired
@@ -62,12 +63,12 @@ class AutoridadesRollbackMySqlIntegrationTest {
 
         var mvc = MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build();
         mvc.perform(post("/plataforma/perfil/{id}/autoridades-tenant/PROVISIONAR", perfilVazio)
-                .header("Host", host).header("Authorization", token)).andExpect(status().isInternalServerError());
+                .secure(true).header("Host", host).header("Authorization", token)).andExpect(status().isInternalServerError());
         verify(alvo).atribuicao(eq(perfilVazio), anyLong(), anyLong());
         assertEquals(antes, consultar(perfilVazio, perfilComOperador, operador));
 
         mvc.perform(delete("/plataforma/perfil/{id}/operadores-tenant/{usuario}", perfilComOperador, operador)
-                .header("Host", host).header("Authorization", token)).andExpect(status().isInternalServerError());
+                .secure(true).header("Host", host).header("Authorization", token)).andExpect(status().isInternalServerError());
         verify(alvo).retirada(eq(perfilComOperador), eq(operador), anyLong());
         assertEquals(antes, consultar(perfilVazio, perfilComOperador, operador));
     }

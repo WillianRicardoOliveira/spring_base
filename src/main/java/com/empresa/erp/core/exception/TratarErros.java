@@ -1,6 +1,7 @@
 package com.empresa.erp.core.exception;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,16 @@ import jakarta.persistence.EntityNotFoundException;
 
 @RestControllerAdvice
 public class TratarErros {
+
+    private static final Set<String> MENSAGENS_REFRESH = Set.of(
+            "Sessão web inválida.", "Refresh token expirado ou revogado.", "Refresh token invalido.");
+    private static final Set<String> MENSAGENS_SSO = Set.of(
+            "Autenticacao externa indisponivel.", "Identidade externa nao autorizada.",
+            "Credencial externa invalida ou nao autorizada.", "Token SSO invalido");
+
+    private static String mensagemPublica(String mensagem, Set<String> permitidas) {
+        return mensagem != null && permitidas.contains(mensagem) ? mensagem : "Falha na autenticacao";
+    }
 
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ErroResponse> tratarErro404() {
@@ -163,7 +174,7 @@ public class TratarErros {
                 new ErroResponse(
                         401,
                         "REFRESH_TOKEN_INVALIDO",
-                        exception.getMessage()
+                        mensagemPublica(exception.getMessage(), MENSAGENS_REFRESH)
                 )
         );
     }
@@ -227,7 +238,7 @@ public class TratarErros {
                 new ErroResponse(
                         401,
                         "SSO_INVALIDO",
-                        exception.getMessage()
+                        mensagemPublica(exception.getMessage(), MENSAGENS_SSO)
                 )
         );
     }

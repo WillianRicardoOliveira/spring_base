@@ -37,6 +37,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AutenticacaoController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessaoWeb web;
+
     private final AuthenticationManager manager;
 
     private final TokenSecurity tokenService;
@@ -62,6 +65,12 @@ public class AutenticacaoController {
                     )
                     String userAgent
             ) {
+        SessaoWeb.exigirClienteSemNavegador(request);
+        return ResponseEntity.ok(autenticarSenha(dados, request, userAgent, null));
+    }
+
+    private TokenJwtSecurity autenticarSenha(LoginSecurity dados, HttpServletRequest request,
+            String userAgent, byte[] revogacao) {
         var geracao = usuarioSessaoService.capturarGeracaoDeAutenticacao();
         var reserva = usuarioLoginTentativaService.reservar(dados.email());
         UsuarioAutenticado usuarioAutenticado;
@@ -93,11 +102,14 @@ public class AutenticacaoController {
 
         var usuario = usuarioAutenticado.getUsuario();
         var tokenGerado = tokenService.gerarTokenComJti(usuario);
-        var refreshToken = geracao == null
+        var refreshToken = revogacao != null
+                ? usuarioSessaoService.criarSessao(usuario, tokenGerado.jti(), recuperarIp(request), userAgent,
+                        geracao, revogacao)
+                : geracao == null
                 ? usuarioSessaoService.criarSessao(usuario, tokenGerado.jti(), recuperarIp(request), userAgent)
                 : usuarioSessaoService.criarSessao(usuario, tokenGerado.jti(), recuperarIp(request), userAgent, geracao);
 
-        return ResponseEntity.ok(new TokenJwtSecurity(tokenGerado.token(), refreshToken));
+        return new TokenJwtSecurity(tokenGerado.token(), refreshToken);
     }
 
     @PostMapping("/refresh")
@@ -144,12 +156,43 @@ public class AutenticacaoController {
                     )
                     String userAgent
             ) {
+        SessaoWeb.exigirClienteSemNavegador(request);
+        return ResponseEntity.ok(autenticarSso(dados, request, userAgent, null));
+    }
+
+    private TokenJwtSecurity autenticarSso(SsoLoginSecurity dados, HttpServletRequest request,
+            String userAgent, byte[] revogacao) {
         var autenticacao = autenticacaoExterna.getIfAvailable();
         if (autenticacao == null) {
             throw new SsoAuthenticationException("Autenticacao externa indisponivel.");
         }
 
-        return ResponseEntity.ok(autenticacao.autenticar(dados.token(), recuperarIp(request), userAgent));
+        return revogacao == null ? autenticacao.autenticar(dados.token(), recuperarIp(request), userAgent)
+                : autenticacao.autenticar(dados.token(), recuperarIp(request), userAgent, revogacao);
+    }
+
+    @PostMapping(value = "/web", consumes = "application/json")
+    public ResponseEntity<SessaoWeb.Resposta> loginWeb(@Valid @RequestBody LoginSecurity dados,
+            HttpServletRequest request, @RequestHeader(value = "X-ERP-Web", required = false) String canal) {
+        return web.iniciar(request, hash -> autenticarSenha(dados, request, request.getHeader("User-Agent"), hash));
+    }
+
+    @PostMapping(value = "/web/sso", consumes = "application/json")
+    public ResponseEntity<SessaoWeb.Resposta> ssoWeb(@Valid @RequestBody SsoLoginSecurity dados,
+            HttpServletRequest request, @RequestHeader(value = "X-ERP-Web", required = false) String canal) {
+        return web.iniciar(request, hash -> autenticarSso(dados, request, request.getHeader("User-Agent"), hash));
+    }
+
+    @PostMapping(value = "/web/refresh", consumes = "application/json")
+    public ResponseEntity<SessaoWeb.Resposta> renovarWeb(@Valid @RequestBody SessaoWeb.Referencia dados,
+            HttpServletRequest request, @RequestHeader(value = "X-ERP-Web", required = false) String canal) {
+        return web.renovar(request, dados.referencia());
+    }
+
+    @PostMapping(value = "/web/logout", consumes = "application/json")
+    public ResponseEntity<Void> logoutWeb(@Valid @RequestBody SessaoWeb.Referencia dados,
+            HttpServletRequest request, @RequestHeader(value = "X-ERP-Web", required = false) String canal) {
+        return web.encerrar(request, dados.referencia());
     }
 
     @GetMapping("/permissoes")

@@ -1,12 +1,14 @@
 package com.empresa.erp.domain.configuracao.empresa.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.EmpresaModel;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 
 public record ListaEmpresaRecord(
-        Long id,
-        Long idEmpresaControladora,
+        @IdentificadorJson Long id,
+        @IdentificadorJson Long idEmpresaControladora,
         String empresaControladora,
         String nome,
         String razaoSocial,

@@ -31,6 +31,7 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
 
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @EnabledIfEnvironmentVariable(named = "DPT_IT_LOGOUT_CHECKPOINT_PERDIDO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class LogoutCheckpointPerdidoMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_LOGOUT_CHECKPOINT_";
 

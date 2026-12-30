@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.cadastro.marca.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.base.record.AuditoriaRecord;
 import com.empresa.erp.domain.cadastro.marca.model.MarcaModel;
@@ -12,7 +14,7 @@ import com.empresa.erp.domain.cadastro.marca.model.MarcaModel;
  * @param status - Situação da Marca.
  * @param auditoria - Dados de auditoria da Marca.
  */
-public record DetalheMarcaRecord(Long id, String nome, StatusEnum status, AuditoriaRecord auditoria) {
+public record DetalheMarcaRecord(@IdentificadorJson Long id, String nome, StatusEnum status, AuditoriaRecord auditoria) {
 
     /**
      * Cria o detalhamento a partir dos dados da Marca.

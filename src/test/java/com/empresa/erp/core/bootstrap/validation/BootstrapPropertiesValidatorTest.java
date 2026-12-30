@@ -1,13 +1,17 @@
 package com.empresa.erp.core.bootstrap.validation;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import com.empresa.erp.core.bootstrap.config.BootstrapProperties;
 
@@ -44,6 +48,19 @@ class BootstrapPropertiesValidatorTest {
                 new BootstrapPropertiesValidator(
                         validator
                 );
+    }
+
+    @Test
+    void deveProtegerCredenciaisAdministradorNoToString() {
+        var validador = mock(Validator.class);
+        var credenciais = ArgumentCaptor.forClass(Object.class);
+        var properties = new BootstrapProperties(
+                true, null, null, null, "admin@example.invalid", "Marcador-Sintetico73!");
+
+        new BootstrapPropertiesValidator(validador).validarPlataforma(properties);
+
+        verify(validador).validate(credenciais.capture());
+        assertThat(credenciais.getValue().toString()).isEqualTo("CredenciaisAdministrador[protegido]");
     }
 
     @Test

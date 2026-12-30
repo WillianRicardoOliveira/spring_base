@@ -26,6 +26,7 @@ class ClienteCredenciaisVolumeProtegidoTest {
     @TempDir
     Path volume;
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void recusaLinkSimbolicoQuandoPermitidoPeloSistema() throws Exception {
         var alvo = java.nio.file.Files.writeString(volume.resolve("alvo.json"), "{}");
@@ -38,12 +39,14 @@ class ClienteCredenciaisVolumeProtegidoTest {
         assertThrows(IllegalStateException.class, () -> ArquivoProtegido.lerProtegido(link, 8192));
     }
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void exigeDiretorioAbsolutoERecusaDiretorioGravavel() {
         assertThrows(IllegalStateException.class, () -> new ClienteCredenciaisVolumeProtegido(Path.of("relativo")));
         assertThrows(IllegalStateException.class, () -> new ClienteCredenciaisVolumeProtegido(volume));
     }
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void exigeOptInERecusaPerfilCompartilhado() {
         try (var contexto = new AnnotationConfigApplicationContext()) {

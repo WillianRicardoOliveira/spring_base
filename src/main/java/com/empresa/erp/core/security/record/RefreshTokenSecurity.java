@@ -6,4 +6,9 @@ public record RefreshTokenSecurity(
         @NotBlank(message = "{refresh.token.obrigatorio}")
         String refreshToken
 ) {
+
+    @Override
+    public String toString() {
+        return "RefreshTokenSecurity[protegido]";
+    }
 }

@@ -38,6 +38,7 @@ import com.empresa.erp.domain.usuario.model.UsuarioModel;
 @SpringBootTest(classes = {ApplicationDptIsolado.class, AuditoriaCheckpointManutencaoMySqlIntegrationTest.Recibos.class}, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS,
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_AUDITORIA_CHECKPOINT", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class AuditoriaCheckpointManutencaoMySqlIntegrationTest {
     @Autowired private Environment ambiente;
     @Autowired private PosseManutencaoTenantRepository repositorio;

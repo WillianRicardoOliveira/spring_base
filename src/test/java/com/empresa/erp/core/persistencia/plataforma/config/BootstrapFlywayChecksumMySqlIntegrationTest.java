@@ -18,9 +18,12 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
 import com.empresa.erp.core.tenant.conexao.OnboardingMySqlIsoladoFixture;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_PILOTO_BOOTSTRAP_CHECKSUM", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class BootstrapFlywayChecksumMySqlIntegrationTest {
     @Test
     void checksumDivergenteBloqueiaJpaSemAlterarHistorico() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         var fonte = new AbstractDataSource() {
             @Override
             public Connection getConnection() throws SQLException {

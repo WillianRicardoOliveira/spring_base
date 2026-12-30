@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class CapturaConviteOnboardingP03Test {
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void registraTransporteSomenteQuandoPerfilTestesEstaAtivo() {
         try (var contexto = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {

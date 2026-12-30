@@ -245,5 +245,10 @@ public class BootstrapPropertiesValidator {
             @SenhaForte
             String senha
     ) {
+
+        @Override
+        public String toString() {
+            return "CredenciaisAdministrador[protegido]";
+        }
     }
 }

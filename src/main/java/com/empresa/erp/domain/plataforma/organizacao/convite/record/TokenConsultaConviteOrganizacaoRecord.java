@@ -10,4 +10,9 @@ public record TokenConsultaConviteOrganizacaoRecord(
         String token
 
 ) {
+
+    @Override
+    public String toString() {
+        return "TokenConsultaConviteOrganizacaoRecord[protegido]";
+    }
 }

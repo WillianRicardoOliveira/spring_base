@@ -1,16 +1,18 @@
 package com.empresa.erp.domain.base.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.time.LocalDateTime;
 
 import com.empresa.erp.domain.base.model.AuditoriaModel;
 
 public record AuditoriaRecord(
         LocalDateTime criadoEm,
-        Long criadoPor,
+        @IdentificadorJson Long criadoPor,
         LocalDateTime atualizadoEm,
-        Long atualizadoPor,
+        @IdentificadorJson Long atualizadoPor,
         LocalDateTime removidoEm,
-        Long removidoPor
+        @IdentificadorJson Long removidoPor
 ) {
 
     public AuditoriaRecord(AuditoriaModel auditoria) {

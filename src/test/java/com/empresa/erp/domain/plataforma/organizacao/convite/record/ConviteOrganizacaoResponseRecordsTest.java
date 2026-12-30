@@ -13,6 +13,27 @@ import com.empresa.erp.domain.plataforma.organizacao.convite.model.StatusConvite
 class ConviteOrganizacaoResponseRecordsTest {
 
     @Test
+    void deveProtegerAceiteConviteOrganizacaoNovoUsuarioRecordNoToString() {
+        var dados = new AceiteConviteOrganizacaoNovoUsuarioRecord("convite-sintetico", "senha-sintetica");
+
+        assertThat(dados.toString()).isEqualTo("AceiteConviteOrganizacaoNovoUsuarioRecord[protegido]");
+    }
+
+    @Test
+    void deveProtegerAceiteConviteOrganizacaoUsuarioExistenteRecordNoToString() {
+        var dados = new AceiteConviteOrganizacaoUsuarioExistenteRecord("convite-sintetico");
+
+        assertThat(dados.toString()).isEqualTo("AceiteConviteOrganizacaoUsuarioExistenteRecord[protegido]");
+    }
+
+    @Test
+    void deveProtegerTokenConsultaConviteOrganizacaoRecordNoToString() {
+        var dados = new TokenConsultaConviteOrganizacaoRecord("consulta-sintetica");
+
+        assertThat(dados.toString()).isEqualTo("TokenConsultaConviteOrganizacaoRecord[protegido]");
+    }
+
+    @Test
     @DisplayName("Deve criar detalhe de convite a partir do model")
     void deveCriarDetalheDeConviteAPartirDoModel() {
         LocalDateTime agora =

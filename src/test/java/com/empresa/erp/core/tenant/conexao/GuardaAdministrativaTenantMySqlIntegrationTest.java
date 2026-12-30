@@ -21,6 +21,7 @@ import com.empresa.erp.domain.plataforma.tenant.repository.GuardaAdministrativaT
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @Import(GuardaAdministrativaTenant.class)
 @EnabledIfEnvironmentVariable(named = "DPT_IT_GUARDA_MANUTENCAO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class GuardaAdministrativaTenantMySqlIntegrationTest {
 
     @Autowired private Environment ambiente;

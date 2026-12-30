@@ -25,6 +25,7 @@ import com.empresa.erp.domain.configuracao.pais.model.PaisModel;
 })
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @ContextConfiguration(classes = PaisRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class PaisRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

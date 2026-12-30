@@ -47,6 +47,7 @@ import jakarta.persistence.EntityManagerFactory;
 /**
  * Verifica a unidade empresarial em um contexto Spring mínimo, sem JDBC.
  */
+@org.junit.jupiter.api.Tag("integracao-interna")
 class PersistenciaTenantConfigTest {
 
     private static final String FABRICA_TENANT = "tenantEntityManagerFactory";

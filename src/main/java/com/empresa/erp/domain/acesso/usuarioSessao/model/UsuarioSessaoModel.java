@@ -47,6 +47,23 @@ public class UsuarioSessaoModel extends AuditoriaModel {
     @Column(name = "refresh_token_hash", nullable = false)
     private String refreshTokenHash;
 
+    @Getter(AccessLevel.NONE)
+    @org.hibernate.annotations.JdbcTypeCode(java.sql.Types.BINARY)
+    @Column(name = "revogacao_token_hash", length = 32, updatable = false)
+    private byte[] revogacaoTokenHash;
+
+    public void vincularRevogacao(byte[] hash) {
+        if (id != null || revogacaoTokenHash != null || hash == null || hash.length != 32) {
+            throw new IllegalStateException("Vínculo de revogação inválido.");
+        }
+        revogacaoTokenHash = hash.clone();
+    }
+
+    public boolean correspondeAoCanal(byte[] hash) {
+        return revogacaoTokenHash == null ? hash == null
+                : hash != null && java.security.MessageDigest.isEqual(revogacaoTokenHash, hash);
+    }
+
     @Column(name = "access_token_jti")
     private String accessTokenJti;
 

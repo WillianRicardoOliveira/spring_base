@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.configuracao.estabelecimento.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
 
@@ -10,7 +12,7 @@ import jakarta.validation.constraints.Size;
 public record EstabelecimentoRecord(
 
         @NotNull(message = "{estabelecimento.empresa.obrigatoria}")
-        Long idEmpresa,
+        @IdentificadorJson Long idEmpresa,
 
         @NotBlank(message = "{estabelecimento.nome.obrigatorio}")
         @Size(max = 100, message = "{estabelecimento.nome.tamanho}")

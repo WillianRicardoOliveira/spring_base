@@ -33,7 +33,7 @@ public final class ProdutorLogoutTenant {
         return evento;
     }
 
-    private static Evento eventoLogout(long tenant, long usuario, long sessao, long geracao, long ator) {
+    static Evento eventoLogout(long tenant, long usuario, long sessao, long geracao, long ator) {
         String identidade = "dpt-logout-v1:" + tenant + ":" + usuario + ":" + sessao + ":" + geracao
                 + (ator == usuario ? "" : ":operador:" + ator);
         return new Evento(tenant, UUID.nameUUIDFromBytes(identidade.getBytes(StandardCharsets.US_ASCII)),

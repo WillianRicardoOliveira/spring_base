@@ -35,6 +35,7 @@ class InventarioHistoricoFlywayPilotoTest {
         }
     }
 
+    @org.junit.jupiter.api.Tag("integracao-interna")
     @Test
     void sha256DosBytesEmpacotadosDetectaTrocaMesmoComMesmoChecksumDeManifesto() throws Exception {
         String script = "V0001__create_platform_schema.sql";

@@ -1,5 +1,7 @@
 package com.empresa.erp.core.security.jwt;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -109,13 +111,23 @@ public class TokenSecurity {
                     .withIssuer(issuer)
                     .withAudience(audience)
                     .withSubject(usuario.getEmail())
-                    .withClaim("id", usuario.getId())
                     .withClaim("origem", origem.name())
                     .withJWTId(jti)
                     .withExpiresAt(dataExpiracao());
 
-            if (origem == Origem.TENANT) {
-                jwt.withClaim("tenantId", tenantId);
+            boolean textual = IdentificadorJson.Formato.textual()
+                    || usuario.getId() > IdentificadorJson.MAXIMO_EXATO
+                    || (tenantId != null && tenantId > IdentificadorJson.MAXIMO_EXATO);
+            if (textual) {
+                jwt.withClaim("versaoIds", "2").withClaim("id", usuario.getId().toString());
+                if (tenantId != null) {
+                    jwt.withClaim("tenantId", tenantId.toString());
+                }
+            } else {
+                jwt.withClaim("id", usuario.getId());
+                if (tenantId != null) {
+                    jwt.withClaim("tenantId", tenantId);
+                }
             }
 
             return new TokenGeradoSecurity(jwt.sign(Algorithm.HMAC256(secret)), jti);
@@ -147,10 +159,15 @@ public class TokenSecurity {
             }
 
             Origem origem = Origem.valueOf(nomeOrigem);
+            var versao = jwt.getClaim("versaoIds");
+            boolean textual = !versao.isMissing();
+            if (textual && !"2".equals(versao.as(Object.class))) {
+                throw tokenInvalido();
+            }
             var claimTenant = jwt.getClaim("tenantId");
             Long tenantId = null;
             if (origem == Origem.TENANT) {
-                tenantId = lerId(claimTenant.as(Object.class));
+                tenantId = lerId(claimTenant.as(Object.class), textual);
             } else if (!claimTenant.isMissing()) {
                 throw tokenInvalido();
             }
@@ -158,7 +175,7 @@ public class TokenSecurity {
             var token = new AccessTokenValidadoSecurity(
                     jwt.getSubject(),
                     jwt.getId(),
-                    lerId(jwt.getClaim("id").as(Object.class)),
+                    lerId(jwt.getClaim("id").as(Object.class), textual),
                     origem,
                     tenantId
             );
@@ -184,7 +201,13 @@ public class TokenSecurity {
         return validarAccessToken(tokenJWT).jti();
     }
 
-    private static Long lerId(Object valor) {
+    private static Long lerId(Object valor, boolean textual) {
+        if (textual) {
+            if (valor instanceof String id) {
+                return IdentificadorJson.Formato.ler(id);
+            }
+            throw tokenInvalido();
+        }
         if (valor instanceof Long id) {
             return id;
         }

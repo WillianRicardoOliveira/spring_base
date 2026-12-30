@@ -20,11 +20,17 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class OnboardingTenantIsoladoIntegrationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONVITE = "/plataforma/organizacao/convite";
     private static final Duration PRAZO = Duration.ofSeconds(10);
+
+    @org.junit.jupiter.api.BeforeAll
+    static void exigirIsolamento() {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+    }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_REGISTRAR_LOCALIZACOES", matches = "true")

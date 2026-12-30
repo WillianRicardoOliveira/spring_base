@@ -27,6 +27,7 @@ import com.empresa.erp.domain.plataforma.organizacao.convite.model.StatusConvite
 })
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @ContextConfiguration(classes = ConviteOrganizacaoRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ConviteOrganizacaoRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

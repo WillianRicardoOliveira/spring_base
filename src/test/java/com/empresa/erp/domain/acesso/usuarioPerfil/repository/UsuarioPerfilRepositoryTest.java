@@ -41,6 +41,7 @@ import com.empresa.erp.domain.usuario.repository.UsuarioRepository;
 })
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @ContextConfiguration(classes = UsuarioPerfilRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class UsuarioPerfilRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

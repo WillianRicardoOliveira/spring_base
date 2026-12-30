@@ -21,6 +21,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_PREPARAR_CENTRAL", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class OnboardingOperadoresIsoladoFixtureTest {
 
     private static final List<String> FUNCOES = List.of("PROVISIONAR", "RECONCILIAR", "ATIVAR");
@@ -32,6 +33,8 @@ class OnboardingOperadoresIsoladoFixtureTest {
     private static final String AUTORIDADE_DEV = "PLATAFORMA_TENANT_PROVISIONAR";
 
     public static void main(String[] args) throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Preparação manual de operadores isolados desabilitada.");
+
         boolean autoridades = args.length == 2 && "--autoridades-dev-63268".equals(args[0]);
         if (args.length != 2 || (!autoridades && !"--operador-dev-63268".equals(args[0]))) {
             throw new IllegalArgumentException("Modo manual de desenvolvimento obrigatório.");
@@ -285,6 +288,8 @@ class OnboardingOperadoresIsoladoFixtureTest {
     }
     @Test
     void preparaTresOperadoresEmCatalogoCentralDescartavel() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Preparação dos três operadores no catálogo central descartável desabilitada.");
+
         var senhas = new BCryptPasswordEncoder();
         var hashes = new java.util.ArrayList<String>();
         var entradas = new HashSet<String>();

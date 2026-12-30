@@ -56,6 +56,10 @@ public class AutenticacaoExternaService {
     }
 
     public TokenJwtSecurity autenticar(String credencial, String ip, String userAgent) {
+        return autenticar(credencial, ip, userAgent, null);
+    }
+
+    public TokenJwtSecurity autenticar(String credencial, String ip, String userAgent, byte[] revogacao) {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("A autenticacao externa deve iniciar fora de uma transacao.");
@@ -92,7 +96,9 @@ public class AutenticacaoExternaService {
             }
 
             var acesso = tokenSecurity.gerarTokenComJti(usuario);
-            String renovacao = geracao == null
+            String renovacao = revogacao != null
+                    ? sessoes.criarSessaoExterna(usuario, vinculo, acesso.jti(), ip, userAgent, geracao, revogacao)
+                    : geracao == null
                     ? sessoes.criarSessaoExterna(usuario, vinculo, acesso.jti(), ip, userAgent)
                     : sessoes.criarSessaoExterna(usuario, vinculo, acesso.jti(), ip, userAgent, geracao);
             return new TokenJwtSecurity(acesso.token(), renovacao);

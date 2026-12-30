@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 class TratarErrosTest {
 
@@ -161,8 +162,56 @@ class TratarErrosTest {
                 .andExpect(content().string(not(containsString("Erro inesperado"))));
     }
 
+    @Test
+    void mascaraCamposSensiveisSemExporValoresOuMensagensDeValidacao() throws Exception {
+        for (String campo : java.util.List.of("senha", "refreshToken", "email", "cpf")) {
+            var json = """
+                    {"nome":"Teste","%s":"MARCADOR_VALOR"}
+                    """.formatted(campo);
+            mockMvc.perform(post("/teste/validacao-bean")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.erro").value("VALIDACAO"))
+                    .andExpect(jsonPath("$.campos[0].campo").value(campo))
+                    .andExpect(jsonPath("$.campos[0].mensagem").value("Valor invalido"))
+                    .andExpect(content().string(not(containsString("MARCADOR_"))));
+        }
+    }
+
+    @Test
+    void protegeDetalhesDeRenovacaoSemAlterarCodigo() throws Exception {
+        mockMvc.perform(get("/teste/refresh-interno"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.erro").value("REFRESH_TOKEN_INVALIDO"))
+                .andExpect(jsonPath("$.mensagem").value("Falha na autenticacao"))
+                .andExpect(content().string(not(containsString("MARCADOR_"))));
+    }
+
+    @Test
+    void protegeMensagemECausaDeSsoSemAlterarCodigo() throws Exception {
+        mockMvc.perform(get("/teste/sso-interno"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.erro").value("SSO_INVALIDO"))
+                .andExpect(jsonPath("$.mensagem").value("Falha na autenticacao"))
+                .andExpect(content().string(not(containsString("MARCADOR_"))));
+    }
+
     @RestController
     private static class ControllerTeste {
+
+        @GetMapping("/teste/refresh-interno")
+        void refreshInterno() {
+            throw new RefreshTokenException("Refresh token invalido. MARCADOR_REFRESH");
+        }
+
+        @GetMapping("/teste/sso-interno")
+        void ssoInterno() {
+            throw new SsoAuthenticationException("Token SSO invalido MARCADOR_SSO",
+                    new IllegalStateException("MARCADOR_CAUSA"));
+        }
 
         @GetMapping("/teste/entity-not-found")
         void entityNotFound() {
@@ -211,7 +260,11 @@ class TratarErrosTest {
 
     private record DadosTeste(
             @NotBlank(message = "nome obrigatorio")
-            String nome
+            String nome,
+            @Size(max = 1, message = "MARCADOR_SENHA") String senha,
+            @Size(max = 1, message = "MARCADOR_TOKEN") String refreshToken,
+            @Size(max = 1, message = "MARCADOR_EMAIL") String email,
+            @Size(max = 1, message = "MARCADOR_CPF") String cpf
     ) {
     }
 }

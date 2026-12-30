@@ -20,7 +20,8 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
     @Bean
     AcionadorRevogacao acionadorRevogacao(Environment ambiente, PoliticaDestinoTenantProperties politica,
             GerenciadorPoolsTenantProperties pools, OperacaoProvisionamentoTenantPlataformaRepository operacoes,
-            CheckpointRevogacaoSessoesTenant checkpoint, AdaptadorObservacaoProvisionamentoMySql observacao) {
+            CheckpointRevogacaoSessoesTenant checkpoint, AdaptadorObservacaoProvisionamentoMySql observacao,
+            IdentidadesPlataforma identidades) {
         if (!Arrays.equals(ambiente.getActiveProfiles(), new String[]{"dev"})
                 || !System.getProperty("os.name", "").startsWith("Windows")
                 || !Boolean.TRUE.equals(ambiente.getProperty("app.tenant.isolado.execucao-autorizada", Boolean.class))) {
@@ -63,7 +64,7 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
             }
             return observacao.prepararControleLegado(pendencia, limite, () -> limite - System.nanoTime() > 0
                     && checkpoint.vigente(pendencia));
-        });
+        }, identidades.preparar(GrantsProvisionamentoTenant.FluxoAuditoria.REVOGACAO));
     }
 
     @Bean
@@ -83,10 +84,13 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
         private final ConexaoRevogacaoSuspensaoMySql conexoes;
         private final Duration prazo;
         private final java.util.function.BiPredicate<CheckpointRevogacaoSessoesTenant.Pendencia, Long> preparar;
+        private final IdentidadesPlataforma.Finalidade finalidade;
         private long cursor;
 
         AcionadorRevogacao(CheckpointRevogacaoSessoesTenant checkpoint, ConexaoRevogacaoSuspensaoMySql conexoes,
-                Duration prazo, java.util.function.BiPredicate<CheckpointRevogacaoSessoesTenant.Pendencia, Long> preparar) {
+                Duration prazo, java.util.function.BiPredicate<CheckpointRevogacaoSessoesTenant.Pendencia, Long> preparar,
+                IdentidadesPlataforma.Finalidade finalidade) {
+            this.finalidade = java.util.Objects.requireNonNull(finalidade);
             this.checkpoint = checkpoint;
             this.conexoes = conexoes;
             this.prazo = prazo;
@@ -94,7 +98,7 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
         }
 
         com.empresa.erp.domain.plataforma.tenant.service.AberturaEmissaoReativacaoPort abertura(Prontidao prontidao) {
-            return intencao -> {
+            com.empresa.erp.domain.plataforma.tenant.service.AberturaEmissaoReativacaoPort abertura = intencao -> {
                 var alvo = checkpoint.alvoReativacao(intencao);
                 if (alvo == null) {
                     return false;
@@ -106,6 +110,7 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
                         && conexoes.abrirReativacao(alvo, intencao.geracao(), expira, vigente)
                         && vigente.getAsBoolean();
             };
+            return intencao -> finalidade.executar(() -> abertura.confirmarProntidaoEAbrir(intencao));
         }
 
         interface Prontidao {
@@ -115,6 +120,10 @@ public class ConfiguracaoRevogacaoSuspensaoIsolada {
 
         @Scheduled(cron = "${app.tenant.revogacao.cron:-}", zone = "UTC")
         public void processar() {
+            finalidade.executar(this::processarLote);
+        }
+
+        private void processarLote() {
             if (!trava.tryLock()) {
                 return;
             }

@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.cadastro.produto.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
 
@@ -12,7 +14,7 @@ import com.empresa.erp.domain.cadastro.produto.model.ProdutoModel;
  * @param descricao descrição complementar
  * @param status situação do produto
  */
-public record ListaProdutoRecord(Long id, String codigo, String nome, String descricao, StatusEnum status) {
+public record ListaProdutoRecord(@IdentificadorJson Long id, String codigo, String nome, String descricao, StatusEnum status) {
 
     /**
      * Converte os dados do produto, preservando a precisão do código no transporte.

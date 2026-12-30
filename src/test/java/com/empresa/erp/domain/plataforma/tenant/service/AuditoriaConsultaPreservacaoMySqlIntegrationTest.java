@@ -25,6 +25,7 @@ import com.empresa.erp.domain.plataforma.tenant.service.RegistroConsultaAuditori
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS,
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_AUDITORIA_CONSULTA_PERSISTENCIA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class AuditoriaConsultaPreservacaoMySqlIntegrationTest {
     @Autowired private Environment ambiente;
     @Autowired private ContextoOrigemPersistencia origem;

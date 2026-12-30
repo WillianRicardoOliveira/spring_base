@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.estoque.service;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -88,7 +90,7 @@ public class SelecaoEstoqueService {
         }
     }
 
-    public record EstabelecimentoSelecionavel(Long id, String nome) {}
+    public record EstabelecimentoSelecionavel(@IdentificadorJson Long id, String nome) {}
 
-    public record ProdutoSelecionavel(Long id, String codigo, String nome, String codigoUnidadeMedida) {}
+    public record ProdutoSelecionavel(@IdentificadorJson Long id, String codigo, String nome, String codigoUnidadeMedida) {}
 }

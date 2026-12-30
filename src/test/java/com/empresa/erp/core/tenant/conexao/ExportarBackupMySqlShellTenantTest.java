@@ -54,6 +54,35 @@ class ExportarBackupMySqlShellTenantTest {
     }
 
     @Test
+    void liberaDumpDepoisDaPublicacaoMesmoEmFalha() throws Exception {
+        criarDump();
+        for (boolean falhar : new boolean[]{false, true}) {
+            var liberado = new java.util.concurrent.atomic.AtomicBoolean();
+            var dump = new ExportarBackupMySqlShellTenant.Dump(origem, pasta.toRealPath(), Set.of("produto"),
+                    true, () -> assertTrue(liberado.compareAndSet(false, true)));
+            var falha = new IOException("Publicacao recusada.");
+            var exportar = new ExportarBackupMySqlShellTenant((alvo, opcoes, expira) -> dump,
+                    (alvo, pacote, tamanho, sha, expira) -> {
+                        assertFalse(liberado.get());
+                        assertTrue(Files.isRegularFile(pacote));
+                        if (falhar) {
+                            throw falha;
+                        }
+                        return "versao-1";
+                    });
+            if (falhar) {
+                assertSame(falha, assertThrows(IOException.class,
+                        () -> exportar.exportar(origem, Set.of("produto"), LIMITE, prazo)));
+            } else {
+                assertEquals("versao-1", exportar.exportar(origem, Set.of("produto"), LIMITE, prazo)
+                        .artefato().versao());
+            }
+            assertTrue(liberado.get());
+            assertTrue(Files.isRegularFile(pasta.resolve("@.checksums.json")));
+        }
+    }
+
+    @Test
     void naoPublicaDumpComAvisoOuCoberturaIncompleta() throws Exception {
         criarDump();
         for (var dump : Set.of(new ExportarBackupMySqlShellTenant.Dump(origem, pasta.toRealPath(), Set.of("produto"), false),

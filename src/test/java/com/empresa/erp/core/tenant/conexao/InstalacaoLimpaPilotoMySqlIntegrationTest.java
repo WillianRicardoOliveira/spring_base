@@ -25,6 +25,7 @@ import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
 
 @EnabledIfEnvironmentVariable(named = "DPT_IT_PILOTO_INSTALACAO_LIMPA", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class InstalacaoLimpaPilotoMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_PILOTO_INSTALACAO_";
     private static final String ISOLADO = "DPT_IT_PILOTO_ISOLADO_";

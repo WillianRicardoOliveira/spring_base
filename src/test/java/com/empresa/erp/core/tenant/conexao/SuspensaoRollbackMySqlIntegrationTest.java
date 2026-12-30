@@ -29,6 +29,7 @@ import jakarta.servlet.Filter;
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS,
         properties = "app.tenant.isolado.execucao-autorizada=false")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_ROLLBACK_SUSPENSAO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class SuspensaoRollbackMySqlIntegrationTest {
 
     @Autowired
@@ -64,7 +65,7 @@ class SuspensaoRollbackMySqlIntegrationTest {
         doThrow(new IllegalStateException("Falha sintetica na auditoria")).when(alvo).registrar(eq(tenant), anyLong());
 
         MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build()
-                .perform(post("/plataforma/tenant/{tenantId}/suspensao", tenant).header("Host", host)
+                .perform(post("/plataforma/tenant/{tenantId}/suspensao", tenant).secure(true).header("Host", host)
                         .header("Authorization", "Bearer " + ambiente("TOKEN")))
                 .andExpect(status().isInternalServerError());
 
@@ -85,7 +86,7 @@ class SuspensaoRollbackMySqlIntegrationTest {
         doThrow(new IllegalStateException("Falha sintetica na auditoria")).when(auditor).registrar(eq(tenant), anyLong());
 
         MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build()
-                .perform(post("/plataforma/tenant/{tenant}/encerramento", tenant).header("Host", host)
+                .perform(post("/plataforma/tenant/{tenant}/encerramento", tenant).secure(true).header("Host", host)
                         .header("Authorization", "Bearer " + ambiente("ENCERRAMENTO_TOKEN"))
                         .header("Idempotency-Key", "fixture-rollback-encerramento"))
                 .andExpect(status().isInternalServerError());
@@ -121,7 +122,7 @@ class SuspensaoRollbackMySqlIntegrationTest {
 
         MockMvcBuilders.webAppContextSetup(contexto).addFilters(filtro).build()
                 .perform(post("/plataforma/tenant/{tenant}/encerramento/revisoes/{revisao}/reconciliacao", tenant, revisao)
-                        .header("Host", ambiente("HOST"))
+                        .secure(true).header("Host", ambiente("HOST"))
                         .header("Authorization", "Bearer " + ambiente("ENCERRAMENTO_TOKEN")))
                 .andExpect(status().isInternalServerError());
 

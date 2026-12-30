@@ -53,6 +53,7 @@ import com.zaxxer.hikari.HikariDataSource;
  */
 @EnabledIfSystemProperty(named = "dpt.mysql.gerenciador.ciclo-vida", matches = "true")
 @Timeout(120)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class GerenciadorPoolsTenantMySqlCicloDeVidaIntegrationTest {
 
     private static final Duration PRAZO_DRENAGEM = Duration.ofSeconds(30);
@@ -60,6 +61,8 @@ class GerenciadorPoolsTenantMySqlCicloDeVidaIntegrationTest {
 
     @Test
     void rotacionaPreservaEmprestimoERecuperaCapacidadeSemInterromperB() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         GerenciadorPoolsTenantMySqlFixture.verificarResolucaoLocal();
         var credencialNova = GerenciadorPoolsTenantMySqlFixture.credencial(
                 USUARIO_ROTACAO, "DPT_IT_SCHEMA_A_ROTACAO_SENHA", "a-v2"

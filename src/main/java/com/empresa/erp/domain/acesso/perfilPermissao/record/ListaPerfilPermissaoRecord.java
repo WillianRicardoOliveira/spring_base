@@ -1,11 +1,13 @@
 package com.empresa.erp.domain.acesso.perfilPermissao.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.acesso.perfilPermissao.model.PerfilPermissaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
 public record ListaPerfilPermissaoRecord(
-    Long id,
-    Long idPermissao,
+    @IdentificadorJson Long id,
+    @IdentificadorJson Long idPermissao,
     String permissao,
     String chave,
     StatusEnum status

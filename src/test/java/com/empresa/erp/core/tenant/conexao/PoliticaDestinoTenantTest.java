@@ -30,6 +30,7 @@ class PoliticaDestinoTenantTest {
      * Verifica que o ID seleciona a regra correspondente e que o snapshot
      * contem somente as propriedades da politica autorizada.
      */
+    @org.junit.jupiter.api.Tag("integracao-externa")
     @Test
     @DisplayName("Gera snapshot integro para o servidor selecionado")
     void geraSnapshotIntegroParaServidorSelecionado() throws UnknownHostException {

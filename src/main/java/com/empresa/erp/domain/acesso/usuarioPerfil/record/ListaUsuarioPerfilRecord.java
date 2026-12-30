@@ -1,15 +1,17 @@
 package com.empresa.erp.domain.acesso.usuarioPerfil.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.acesso.usuarioPerfil.model.UsuarioPerfilModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
 public record ListaUsuarioPerfilRecord(
-        Long id,
-        Long idPerfil,
+        @IdentificadorJson Long id,
+        @IdentificadorJson Long idPerfil,
         String perfil,
         StatusEnum status,
         String tipoAbrangencia,
-        Long idAlvoAbrangencia
+        @IdentificadorJson Long idAlvoAbrangencia
 ) {
 
     /**

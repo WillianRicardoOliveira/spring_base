@@ -27,6 +27,7 @@ import jakarta.persistence.EntityManager;
 })
 @AutoConfigureTestDatabase(connection = EmbeddedDatabaseConnection.H2)
 @ContextConfiguration(classes = PaisTipoDocumentoFiscalRepositoryTest.JpaH2.class)
+@org.junit.jupiter.api.Tag("integracao-interna")
 class PaisTipoDocumentoFiscalRepositoryTest {
 
     @Configuration(proxyBeanMethods = false)

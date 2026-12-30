@@ -7,4 +7,8 @@ public record SsoLoginSecurity(
     String token
 ) {
 
+    @Override
+    public String toString() {
+        return "SsoLoginSecurity[protegido]";
+    }
 }

@@ -12,6 +12,7 @@ import org.springframework.core.env.Environment;
 
 import com.empresa.erp.core.tenant.conexao.ConfiguracaoPersistenciaEmpresarial;
 import com.empresa.erp.core.tenant.conexao.PoliticaDestinoTenantProperties;
+import com.empresa.erp.domain.plataforma.tenant.service.ConfiguracaoAdocaoBancoTenantDev;
 
 /**
  * Ponto de entrada explícito do Database per Tenant no desenvolvimento Windows.
@@ -27,7 +28,10 @@ public class ApplicationDptDesenvolvimento {
     private static final String MYSQL_TLS = "app.datasource.plataforma.hikari.data-source-properties";
 
     public static void main(String[] args) {
-        var aplicacao = new SpringApplication(Application.class, ApplicationDptDesenvolvimento.class);
+        org.junit.jupiter.api.Assumptions.abort("Inicialização do ambiente DPT de desenvolvimento desabilitada.");
+
+        var aplicacao = new SpringApplication(Application.class, ApplicationDptDesenvolvimento.class,
+                ConfiguracaoAdocaoBancoTenantDev.class);
         aplicacao.addInitializers(contexto -> {
             if (!System.getProperty("os.name", "").startsWith("Windows")
                     || !Arrays.equals(contexto.getEnvironment().getActiveProfiles(), new String[]{"dev"})) {

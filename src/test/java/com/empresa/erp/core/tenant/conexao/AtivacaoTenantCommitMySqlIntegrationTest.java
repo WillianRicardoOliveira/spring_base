@@ -33,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
                 "app.tenant.provisionamento.fluxo-convite.retencao-cron=-"})
 @EnabledIfEnvironmentVariable(named = "DPT_IT_PILOTO_ATIVACAO_COMMIT", matches = "true")
 @Timeout(40)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class AtivacaoTenantCommitMySqlIntegrationTest {
     @Autowired private Environment ambiente;
     @Autowired private WebApplicationContext contexto;
@@ -64,11 +65,11 @@ class AtivacaoTenantCommitMySqlIntegrationTest {
         try {
             var ativacao = executor.submit(() -> mvc.perform(post(
                     "/plataforma/tenant/{tenant}/provisionamentos/{operacao}/ativacao", tenant, operacao)
-                    .header("Host", entrada("HOST_PLATAFORMA"))
+                    .secure(true).header("Host", entrada("HOST_PLATAFORMA"))
                     .header("Authorization", "Bearer " + entrada("TOKEN_ATIVACAO")))
                     .andReturn().getResponse().getStatus());
             assertTrue(depoisDaGravacao.await(10, TimeUnit.SECONDS));
-            var anterior = executor.submit(() -> mvc.perform(post("/login").header("Host", entrada("HOST_TENANT"))
+            var anterior = executor.submit(() -> mvc.perform(post("/login").secure(true).header("Host", entrada("HOST_TENANT"))
                     .contentType(MediaType.APPLICATION_JSON).content(credenciais)).andReturn().getResponse())
                     .get(5, TimeUnit.SECONDS);
             assertTrue(anterior.getStatus() >= 400 && anterior.getStatus() < 500);
@@ -76,7 +77,7 @@ class AtivacaoTenantCommitMySqlIntegrationTest {
             assertFalse(rejeitada.hasNonNull("token") || rejeitada.hasNonNull("refreshToken"));
             liberarCommit.countDown();
             assertEquals(200, ativacao.get(8, TimeUnit.SECONDS));
-            assertEquals(200, mvc.perform(post("/login").header("Host", entrada("HOST_TENANT"))
+            assertEquals(200, mvc.perform(post("/login").secure(true).header("Host", entrada("HOST_TENANT"))
                     .contentType(MediaType.APPLICATION_JSON).content(credenciais)).andReturn().getResponse().getStatus());
         } finally {
             liberarCommit.countDown();

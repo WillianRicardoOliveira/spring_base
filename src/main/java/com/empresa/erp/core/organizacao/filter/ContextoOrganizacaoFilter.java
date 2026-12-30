@@ -1,5 +1,7 @@
 package com.empresa.erp.core.organizacao.filter;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.io.IOException;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -127,8 +129,13 @@ public class ContextoOrganizacaoFilter
         }
 
         try {
-            Long idOrganizacao =
-                    converterId(headerOrganizacao);
+            var valores = request.getHeaders(HEADER_ORGANIZACAO);
+            if (!valores.hasMoreElements() || !headerOrganizacao.equals(valores.nextElement())
+                    || valores.hasMoreElements()) {
+                throw organizacaoInvalida();
+            }
+            Long idOrganizacao = converterId(headerOrganizacao,
+                    "2".equals(request.getHeader(IdentificadorJson.CABECALHO)));
 
             contextoOrganizacaoService.definir(
                     idOrganizacao
@@ -235,16 +242,21 @@ public class ContextoOrganizacaoFilter
     }
 
     private Long converterId(
-            String valor
+            String valor, boolean textual
     ) {
         if (valor.isBlank()) {
             throw organizacaoInvalida();
         }
 
         try {
-            return Long.valueOf(
-                    valor.trim()
-            );
+            if (textual) {
+                return IdentificadorJson.Formato.ler(valor);
+            }
+            long id = Long.parseLong(valor.trim());
+            if (id > IdentificadorJson.MAXIMO_EXATO) {
+                throw organizacaoInvalida();
+            }
+            return id;
         } catch (NumberFormatException exception) {
             throw organizacaoInvalida();
         }

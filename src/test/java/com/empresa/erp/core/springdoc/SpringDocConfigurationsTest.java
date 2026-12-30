@@ -10,6 +10,19 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 class SpringDocConfigurationsTest {
 
     @Test
+    void anunciaIdentificadoresTextuaisSemConverterPaginacao() {
+        var operacao = new io.swagger.v3.oas.models.Operation();
+        var id = new io.swagger.v3.oas.models.parameters.QueryParameter().name("idUsuarioEmpresa");
+        var pagina = new io.swagger.v3.oas.models.parameters.QueryParameter().name("page")
+                .schema(new io.swagger.v3.oas.models.media.IntegerSchema());
+        operacao.addParametersItem(id).addParametersItem(pagina);
+        new SpringDocConfigurations().identificadoresTextuais().customize(operacao, null);
+        assertThat(id.getSchema().getType()).isEqualTo("string");
+        assertThat(pagina.getSchema().getType()).isEqualTo("integer");
+        assertThat(operacao.getParameters().get(2).getName()).isEqualTo("X-ERP-Contrato");
+    }
+
+    @Test
     @DisplayName("Deve configurar OpenAPI com esquema de seguranca JWT")
     void deveConfigurarOpenApiComEsquemaDeSegurancaJwt() {
         var config = new SpringDocConfigurations();
@@ -36,8 +49,8 @@ class SpringDocConfigurationsTest {
         var info = openAPI.getInfo();
 
         assertThat(info.getTitle()).isEqualTo("ERP API");
-        assertThat(info.getDescription()).isEqualTo("API REST do ERP SaaS.");
-        assertThat(info.getVersion()).isEqualTo("1.0.0");
+        assertThat(info.getDescription()).contains("X-ERP-Contrato", "9223372036854775807");
+        assertThat(info.getVersion()).isEqualTo("2.0.0");
 
         assertThat(info.getContact()).isNotNull();
         assertThat(info.getContact().getName()).isEqualTo("Time Backend");

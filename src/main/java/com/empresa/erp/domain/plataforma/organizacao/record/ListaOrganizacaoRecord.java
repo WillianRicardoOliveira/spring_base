@@ -1,10 +1,12 @@
 package com.empresa.erp.domain.plataforma.organizacao.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.organizacao.model.OrganizacaoModel;
 
 public record ListaOrganizacaoRecord(
-        Long id,
+        @IdentificadorJson Long id,
         String nome,
         StatusEnum status
 ) {

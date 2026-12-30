@@ -32,12 +32,17 @@ class AdaptadorMySqlShellTenantTest {
         var senha = "senha-sintetica".toCharArray();
         var processo = new Simulado("DPT_MYSQLSH_CONCLUIDO\n", "", false);
         var adaptador = adaptador(comando -> {
-            argumentos.set(comando);
+            argumentos.set(comando.command());
             return processo;
         }, senha, null);
 
-        var resultado = adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo());
-        assertEquals(Set.of("produto"), resultado.tabelasCobertas());
+        Path raiz;
+        try (var resultado = adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo())) {
+            assertEquals(Set.of("produto"), resultado.tabelasCobertas());
+            raiz = resultado.diretorio().getParent();
+            assertTrue(Files.isDirectory(raiz));
+        }
+        assertTrue(Files.notExists(raiz));
         assertTrue(argumentos.get().contains("--ssl-mode=VERIFY_IDENTITY"));
         assertTrue(argumentos.get().contains("--credential-store-helper=<disabled>"));
         assertTrue(argumentos.get().contains("--passwords-from-stdin"));
@@ -50,6 +55,19 @@ class AdaptadorMySqlShellTenantTest {
     }
 
     @Test
+    void naoRemoveDiretorioQueSubstituiuRaizOriginal() throws Exception {
+        var adaptador = adaptador(comando -> new Simulado("DPT_MYSQLSH_CONCLUIDO\n", "", false),
+                "sintetica".toCharArray(), null);
+        Path alheio;
+        try (var dump = adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo())) {
+            Path raiz = dump.diretorio().getParent();
+            Files.move(raiz, raiz.resolveSibling("original"));
+            alheio = Files.createFile(Files.createDirectory(raiz).resolve("alheio"));
+        }
+        assertTrue(Files.isRegularFile(alheio));
+    }
+
+    @Test
     void recusaAvisosEAusenciaDeConfirmacao() throws Exception {
         for (var processo : List.of(new Simulado("Warning: inconsistente\nDPT_MYSQLSH_CONCLUIDO\n", "", false),
                 new Simulado("", "", false), new Simulado("DPT_MYSQLSH_CONCLUIDO\n", "falha sensivel", false))) {
@@ -57,6 +75,9 @@ class AdaptadorMySqlShellTenantTest {
             var falha = assertThrows(IOException.class, () ->
                     adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo()));
             assertFalse(falha.getMessage().contains("falha sensivel"));
+            try (var arquivos = Files.list(pasta)) {
+                assertTrue(arquivos.noneMatch(p -> p.getFileName().toString().startsWith("dpt-")));
+            }
         }
     }
 
@@ -67,6 +88,23 @@ class AdaptadorMySqlShellTenantTest {
         assertThrows(IOException.class, () ->
                 adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo()));
         assertTrue(processo.encerrado);
+    }
+
+    @Test
+    void preservaTemporariosQuandoEncerramentoNaoConfirmado() throws Exception {
+        var processo = new Simulado("", "", true) {
+            @Override public boolean waitFor(long tempo, TimeUnit unidade) { throw new IllegalStateException(); }
+            @Override public void destroy() { }
+        };
+        var raiz = new AtomicReference<Path>();
+        var adaptador = adaptador(comando -> {
+            raiz.set(Path.of(comando.environment().get("MYSQLSH_USER_CONFIG_HOME")).getParent());
+            return processo;
+        }, "sintetica".toCharArray(), null);
+        assertThrows(IOException.class, () ->
+                adaptador.dumpSchemas(identidade, ExportarBackupMySqlShellTenant.OPCOES_DUMP, prazo()));
+        assertTrue(processo.isAlive());
+        assertTrue(Files.isDirectory(raiz.get()));
     }
 
     @Test
@@ -108,15 +146,22 @@ class AdaptadorMySqlShellTenantTest {
             }
         };
         return new AdaptadorMySqlShellTenant(ambiente, fontes, (metadado, schema, prazo) -> Set.of("produto"),
-                comando -> comando.contains("--version") ? new Simulado("C:\\lab\\bin\\mysqlsh.exe Ver 8.4.0\n", "", false)
-                        : processos.iniciar(comando));
+                comando -> {
+                    var ambienteFilho = comando.environment();
+                    assertTrue(Set.of("MYSQLSH_USER_CONFIG_HOME", "SystemRoot").containsAll(ambienteFilho.keySet()));
+                    Path configuracao = Path.of(ambienteFilho.get("MYSQLSH_USER_CONFIG_HOME"));
+                    assertTrue(Files.isDirectory(configuracao));
+                    assertEquals(pasta.toRealPath(), configuracao.getParent().getParent());
+                    return comando.command().contains("--version") ? new Simulado("C:\\lab\\bin\\mysqlsh.exe Ver 8.4.0\n", "", false)
+                            : processos.iniciar(comando);
+                });
     }
 
     private static long prazo() {
         return System.nanoTime() + 5_000_000_000L;
     }
 
-    private static final class Simulado extends Process {
+    private static class Simulado extends Process {
         private final ByteArrayOutputStream entrada = new ByteArrayOutputStream();
         private final ByteArrayInputStream saida;
         private final ByteArrayInputStream erros;

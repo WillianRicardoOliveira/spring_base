@@ -18,4 +18,9 @@ public record AceiteConviteOrganizacaoNovoUsuarioRecord(
         String senha
 
 ) {
+
+    @Override
+    public String toString() {
+        return "AceiteConviteOrganizacaoNovoUsuarioRecord[protegido]";
+    }
 }

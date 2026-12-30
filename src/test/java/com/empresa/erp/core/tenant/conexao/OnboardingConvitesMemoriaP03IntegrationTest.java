@@ -40,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnabledIfEnvironmentVariable(named = "DPT_IT_P03_HTTP_CONVITES_MEMORIA", matches = "true")
 @EnabledIfEnvironmentVariable(named = "DPT_IT_ONBOARDING_P03_63267", matches = "true")
 @Timeout(120)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class OnboardingConvitesMemoriaP03IntegrationTest {
 
     private static final String CONVITE = "/plataforma/organizacao/convite";
@@ -167,7 +168,7 @@ class OnboardingConvitesMemoriaP03IntegrationTest {
 
     private int ativar(MockMvc mvc, Fixture f) throws Exception {
         return mvc.perform(post("/plataforma/tenant/{tenant}/provisionamentos/{operacao}/ativacao",
-                f.tenant(), f.operacao()).header("Host", entrada("HOST_PLATAFORMA"))
+                f.tenant(), f.operacao()).secure(true).header("Host", entrada("HOST_PLATAFORMA"))
                 .header("Authorization", "Bearer " + entrada("TOKEN_ATIVACAO")))
                 .andReturn().getResponse().getStatus();
     }
@@ -188,7 +189,7 @@ class OnboardingConvitesMemoriaP03IntegrationTest {
     private static org.springframework.mock.web.MockHttpServletResponse postJson(MockMvc mvc, String host,
             String caminho, Map<String, ?> dados) throws Exception {
         return mvc.perform(post(caminho.replace("?fluxo=onboarding", ""))
-                .header("Host", host).contentType(MediaType.APPLICATION_JSON)
+                .secure(true).header("Host", host).contentType(MediaType.APPLICATION_JSON)
                 .queryParams(caminho.endsWith("?fluxo=onboarding")
                         ? new org.springframework.util.LinkedMultiValueMap<>(Map.of("fluxo", java.util.List.of("onboarding")))
                         : new org.springframework.util.LinkedMultiValueMap<>())

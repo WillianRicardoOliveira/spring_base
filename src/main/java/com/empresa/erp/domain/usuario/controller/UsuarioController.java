@@ -24,6 +24,12 @@ import com.empresa.erp.domain.usuario.record.ListaUsuarioRecord;
 import com.empresa.erp.domain.usuario.record.UsuarioRecord;
 import com.empresa.erp.domain.usuario.service.UsuarioService;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -67,6 +73,10 @@ public class UsuarioController {
     }
 
     @GetMapping
+    @Operation(description = "Lista usuários da organização autorizada. Exige ACESSO_USUARIO_LISTAR.",
+            security = @SecurityRequirement(name = "bearer-key"),
+            parameters = @Parameter(name = "X-Organizacao-Id", in = ParameterIn.HEADER, required = true,
+                    schema = @Schema(type = "string", pattern = IdentificadorJson.PADRAO)))
     @PreAuthorize(
             "hasAuthority('ACESSO_USUARIO_LISTAR')"
     )

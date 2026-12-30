@@ -16,6 +16,9 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.empresa.erp.core.security.filter.FilterSecurity;
@@ -23,6 +26,35 @@ import com.empresa.erp.core.security.handler.AcessoNegadoHandler;
 import com.empresa.erp.core.security.handler.AutenticacaoEntryPoint;
 
 class ConfigSecurityTest {
+
+    @Test
+    void rejeitaHttpSemRedirecionarNemProsseguirParaOTenant() throws Exception {
+        var config = new ConfigSecurity(org.mockito.Mockito.mock(FilterSecurity.class),
+                org.mockito.Mockito.mock(AutenticacaoEntryPoint.class), new AcessoNegadoHandler());
+        var request = new MockHttpServletRequest("POST", "/login/refresh");
+        request.addHeader("X-Forwarded-Proto", "https");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        config.exigirHttps().doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void encaminhaHttpsParaOsDemaisControles() throws Exception {
+        var config = new ConfigSecurity(org.mockito.Mockito.mock(FilterSecurity.class),
+                org.mockito.Mockito.mock(AutenticacaoEntryPoint.class), new AcessoNegadoHandler());
+        var request = new MockHttpServletRequest("POST", "/login/logout");
+        request.setSecure(true);
+        var chain = new MockFilterChain();
+
+        config.exigirHttps().doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+    }
 
     @Test
     @DisplayName("Deve estar configurado como security configuration")

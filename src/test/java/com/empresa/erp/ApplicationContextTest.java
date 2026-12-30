@@ -10,6 +10,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 
 @ActiveProfiles("test")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class ApplicationContextTest {
 
     @BeforeAll

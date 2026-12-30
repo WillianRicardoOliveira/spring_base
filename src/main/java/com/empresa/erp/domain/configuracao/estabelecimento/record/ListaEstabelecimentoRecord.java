@@ -1,13 +1,15 @@
 package com.empresa.erp.domain.configuracao.estabelecimento.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.configuracao.empresa.model.TipoDocumentoFiscalEnum;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.EstabelecimentoModel;
 import com.empresa.erp.domain.configuracao.estabelecimento.model.TipoEstabelecimentoEnum;
 
 public record ListaEstabelecimentoRecord(
-        Long id,
-        Long idEmpresa,
+        @IdentificadorJson Long id,
+        @IdentificadorJson Long idEmpresa,
         String empresa,
         String nome,
         TipoEstabelecimentoEnum tipo,

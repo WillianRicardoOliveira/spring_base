@@ -1,5 +1,6 @@
 package com.empresa.erp.core.tenant.conexao;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -42,7 +43,13 @@ public final class ExportarBackupMySqlShellTenant {
             throw new IOException("Escopo de exportacao invalido.");
         }
         CompromissoConteudoMySql.exigirPrazo(prazo);
-        var dump = shell.dumpSchemas(origem, OPCOES_DUMP, prazo);
+        try (var dump = shell.dumpSchemas(origem, OPCOES_DUMP, prazo)) {
+            return publicar(origem, tabelas, limiteBytes, prazo, dump);
+        }
+    }
+
+    private Resultado publicar(Identidade origem, Set<String> tabelas, long limiteBytes, long prazo, Dump dump)
+            throws IOException {
         if (dump == null || !origem.equals(dump.origem()) || !dump.semAvisos()
                 || !tabelas.equals(dump.tabelasCobertas())) {
             throw new IOException("Consistencia ou cobertura do dump nao comprovada.");
@@ -90,7 +97,12 @@ public final class ExportarBackupMySqlShellTenant {
             }
             return new Resultado(origem, new GerarCompromissoBackupTenant.Artefato(versao, sha256, tamanho), checksums);
         } finally {
-            Files.deleteIfExists(pacote);
+            try {
+                Files.deleteIfExists(pacote);
+            } catch (IOException | SecurityException falha) {
+                System.getLogger(ExportarBackupMySqlShellTenant.class.getName()).log(System.Logger.Level.WARNING,
+                        "Limpeza do pacote temporario pendente.");
+            }
         }
     }
 
@@ -198,8 +210,19 @@ public final class ExportarBackupMySqlShellTenant {
         String publicar(Identidade origem, Path pacote, long tamanho, String sha256, long prazo) throws IOException;
     }
 
-    public record Dump(Identidade origem, Path diretorio, Set<String> tabelasCobertas, boolean semAvisos) {
+    public record Dump(Identidade origem, Path diretorio, Set<String> tabelasCobertas, boolean semAvisos,
+            Closeable limpeza) implements Closeable {
+        public Dump(Identidade origem, Path diretorio, Set<String> tabelasCobertas, boolean semAvisos) {
+            this(origem, diretorio, tabelasCobertas, semAvisos, () -> {});
+        }
+
+        @Override
+        public void close() throws IOException {
+            limpeza.close();
+        }
+
         public Dump {
+            Objects.requireNonNull(limpeza);
             tabelasCobertas = Set.copyOf(new TreeSet<>(tabelasCobertas));
         }
     }

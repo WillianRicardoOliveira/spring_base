@@ -8,6 +8,34 @@ import org.junit.jupiter.api.Test;
 class TokenJwtSecurityTest {
 
     @Test
+    void deveProtegerLoginSecurityNoToString() {
+        var dados = new LoginSecurity("login@example.invalid", "senha-sintetica");
+
+        assertThat(dados.toString()).isEqualTo("LoginSecurity[protegido]");
+    }
+
+    @Test
+    void deveProtegerRefreshTokenSecurityNoToString() {
+        var dados = new RefreshTokenSecurity("renovacao-sintetica");
+
+        assertThat(dados.toString()).isEqualTo("RefreshTokenSecurity[protegido]");
+    }
+
+    @Test
+    void deveProtegerSsoLoginSecurityNoToString() {
+        var dados = new SsoLoginSecurity("sso-sintetico");
+
+        assertThat(dados.toString()).isEqualTo("SsoLoginSecurity[protegido]");
+    }
+
+    @Test
+    void deveProtegerTokenGeradoSecurityNoToString() {
+        var dados = new TokenGeradoSecurity("acesso-sintetico", "jti-sintetico");
+
+        assertThat(dados.toString()).isEqualTo("TokenGeradoSecurity[protegido]");
+    }
+
+    @Test
     @DisplayName("Deve armazenar token JWT")
     void deveArmazenarTokenJwt() {
         var dados = new TokenJwtSecurity("jwt-token");

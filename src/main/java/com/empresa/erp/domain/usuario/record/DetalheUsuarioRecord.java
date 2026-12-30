@@ -1,11 +1,13 @@
 package com.empresa.erp.domain.usuario.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import com.empresa.erp.domain.acesso.usuarioOrganizacao.model.UsuarioOrganizacaoModel;
 import com.empresa.erp.domain.base.model.StatusEnum;
 import com.empresa.erp.domain.base.record.AuditoriaRecord;
 
 public record DetalheUsuarioRecord(
-        Long id,
+        @IdentificadorJson Long id,
         String email,
         StatusEnum status,
         AuditoriaRecord auditoria

@@ -112,7 +112,7 @@ class ConviteOrganizacaoServiceTest {
                 new ConviteOrganizacaoProperties(
                         VALIDADE,
                         URI.create(
-                                "https://erp.teste.com/convites/aceite"
+                                "https://erp.teste.com/convites/organizacao/aceitar"
                         ),
                         "nao-responda@erp.teste.com"
                 );

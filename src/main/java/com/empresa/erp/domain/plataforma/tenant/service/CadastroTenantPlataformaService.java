@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.tenant.service;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.sql.SQLException;
 import java.util.UUID;
 
@@ -113,7 +115,7 @@ public class CadastroTenantPlataformaService {
         return false;
     }
 
-    public record Resultado(Estado estado, Long tenantId) {
+    public record Resultado(Estado estado, @IdentificadorJson Long tenantId) {
         private static Resultado conflito() {
             return new Resultado(Estado.CONFLITO, null);
         }

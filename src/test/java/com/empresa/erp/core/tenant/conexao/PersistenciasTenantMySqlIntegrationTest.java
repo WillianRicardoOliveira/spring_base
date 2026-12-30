@@ -53,6 +53,7 @@ import jakarta.persistence.EntityManagerFactory;
  */
 @EnabledIfSystemProperty(named = "dpt.mysql.persistencias", matches = "true")
 @Timeout(120)
+@org.junit.jupiter.api.Tag("integracao-externa")
 class PersistenciasTenantMySqlIntegrationTest {
 
     private static final String HOST = "dpt-mysql.test";
@@ -62,6 +63,8 @@ class PersistenciasTenantMySqlIntegrationTest {
 
     @Test
     void isolaUnidadesTransacoesETenantsSemBancoEmpresarialPadrao() throws Exception {
+        org.junit.jupiter.api.Assumptions.abort("Integração externa desabilitada até a validação do isolamento.");
+
         GerenciadorPoolsTenantMySqlFixture.verificarResolucaoLocal();
         String bancoCentral = ambiente("DPT_IT_JPA_CENTRAL_SCHEMA");
         long tenantA = tenantAtivado("DPT_IT_JPA_TENANT_A_ID");

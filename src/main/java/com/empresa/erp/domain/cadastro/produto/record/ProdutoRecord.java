@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.cadastro.produto.record;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -22,5 +24,5 @@ public record ProdutoRecord(
         String descricao,
         @NotNull(message = "A Unidade de Medida e obrigatoria.")
         @Positive(message = "O identificador da Unidade de Medida deve ser positivo.")
-        Long unidadeMedida
+        @IdentificadorJson Long unidadeMedida
 ) {}

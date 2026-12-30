@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.tenant.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -105,7 +107,7 @@ public class ProvisionamentoTenantPlataformaController {
                 .body(new ResultadoComando(operacao, resultado));
     }
 
-    public record DadosAdmissao(@NotNull @Positive Long localizacaoId, @NotNull UUID chaveIdempotencia,
+    public record DadosAdmissao(@NotNull @Positive @IdentificadorJson Long localizacaoId, @NotNull UUID chaveIdempotencia,
             @NotNull @Valid ConviteOrganizacaoRecord convite) {
         @Override
         public String toString() {
@@ -113,6 +115,6 @@ public class ProvisionamentoTenantPlataformaController {
         }
     }
 
-    public record ResultadoComando(Long operacaoId, String resultado) {
+    public record ResultadoComando(@IdentificadorJson Long operacaoId, String resultado) {
     }
 }

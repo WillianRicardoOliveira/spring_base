@@ -29,6 +29,7 @@ import com.empresa.erp.domain.acesso.usuarioOrganizacao.repository.UsuarioOrgani
 import com.empresa.erp.domain.acesso.validacao.service.AcessoOperacionalService;
 import com.empresa.erp.domain.base.model.StatusEnum;
 
+@org.junit.jupiter.api.Tag("integracao-interna")
 class AbrangenciaTransacionalIntegrationTest {
 
     @Test

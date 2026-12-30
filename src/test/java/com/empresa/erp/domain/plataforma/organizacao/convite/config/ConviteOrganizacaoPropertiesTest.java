@@ -16,7 +16,7 @@ class ConviteOrganizacaoPropertiesTest {
 
     private static final URI URL_ACEITE =
             URI.create(
-                    "https://erp.teste.com/convites/aceite"
+                    "https://erp.teste.com/convites/organizacao/aceitar"
             );
 
     private static final String REMETENTE =
@@ -140,7 +140,7 @@ class ConviteOrganizacaoPropertiesTest {
                 )
                 .hasMessage(
                         "A URL de aceite do convite da organizacao "
-                                + "deve ser uma URL HTTP ou HTTPS absoluta."
+                                + "deve ser uma URL HTTPS valida da rota de aceite."
                 );
     }
 
@@ -153,7 +153,7 @@ class ConviteOrganizacaoPropertiesTest {
                 () -> new ConviteOrganizacaoProperties(
                         VALIDADE,
                         URI.create(
-                                "/convites/aceite"
+                                "/convites/organizacao/aceitar"
                         ),
                         REMETENTE
                 )
@@ -163,7 +163,7 @@ class ConviteOrganizacaoPropertiesTest {
                 )
                 .hasMessage(
                         "A URL de aceite do convite da organizacao "
-                                + "deve ser uma URL HTTP ou HTTPS absoluta."
+                                + "deve ser uma URL HTTPS valida da rota de aceite."
                 );
     }
 
@@ -176,7 +176,7 @@ class ConviteOrganizacaoPropertiesTest {
                 () -> new ConviteOrganizacaoProperties(
                         VALIDADE,
                         URI.create(
-                                "ftp://erp.teste.com/convites/aceite"
+                                "ftp://erp.teste.com/convites/organizacao/aceitar"
                         ),
                         REMETENTE
                 )
@@ -186,29 +186,20 @@ class ConviteOrganizacaoPropertiesTest {
                 )
                 .hasMessage(
                         "A URL de aceite do convite da organizacao "
-                                + "deve ser uma URL HTTP ou HTTPS absoluta."
+                                + "deve ser uma URL HTTPS valida da rota de aceite."
                 );
     }
 
     @Test
-    @DisplayName(
-            "Deve aceitar URL HTTP absoluta"
-    )
-    void deveAceitarUrlHttpAbsoluta() {
-        var url =
-                URI.create(
-                        "http://localhost:4200/convites/aceite"
-                );
-
-        var properties =
-                new ConviteOrganizacaoProperties(
-                        VALIDADE,
-                        url,
-                        REMETENTE
-                );
-
-        assertThat(properties.urlAceite())
-                .isEqualTo(url);
+    void recusaHttpCredenciaisParametrosFragmentoERotaDivergente() {
+        for (String endereco : java.util.List.of(
+                "http://localhost:4200/convites/organizacao/aceitar",
+                "https://usuario@erp.teste.com/convites/organizacao/aceitar",
+                URL_ACEITE + "?token=teste", URL_ACEITE + "#teste",
+                "https://erp.teste.com/outra", "https:/convites/organizacao/aceitar")) {
+            assertThatThrownBy(() -> new ConviteOrganizacaoProperties(VALIDADE, URI.create(endereco), REMETENTE))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

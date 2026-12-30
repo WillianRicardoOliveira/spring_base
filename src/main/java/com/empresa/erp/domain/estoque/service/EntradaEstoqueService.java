@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.estoque.service;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
@@ -69,7 +71,7 @@ public class EntradaEstoqueService {
                 .toList();
     }
 
-    public record EstabelecimentoParaEntrada(Long id, String nome) {}
+    public record EstabelecimentoParaEntrada(@IdentificadorJson Long id, String nome) {}
 
     public Page<ProdutoParaEntrada> pesquisarProdutos(long idEstabelecimento, String filtro, Pageable paginacao) {
         return selecao.pesquisarProdutos(PERMISSAO_REGISTRAR, idEstabelecimento, filtro, paginacao)
@@ -77,7 +79,7 @@ public class EntradaEstoqueService {
                         item.id(), item.codigo(), item.nome(), item.codigoUnidadeMedida()));
     }
 
-    public record ProdutoParaEntrada(Long id, String codigo, String nome, String codigoUnidadeMedida) {}
+    public record ProdutoParaEntrada(@IdentificadorJson Long id, String codigo, String nome, String codigoUnidadeMedida) {}
 
     public List<EstabelecimentoSelecionavel> listarEstabelecimentosParaSaida() {
         return selecao.listarEstabelecimentos(PERMISSAO_REGISTRAR_SAIDA);

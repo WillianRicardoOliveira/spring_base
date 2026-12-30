@@ -38,6 +38,7 @@ import com.empresa.erp.domain.estoque.service.EntradaEstoqueService;
 import com.empresa.erp.domain.estoque.service.EntradaEstoqueService.EstabelecimentoParaEntrada;
 import com.empresa.erp.domain.estoque.service.EntradaEstoqueService.ProdutoParaEntrada;
 
+@org.junit.jupiter.api.Tag("integracao-interna")
 class EntradaEstoqueControllerTest {
 
     private static final UUID CHAVE = UUID.fromString("81566c33-e0da-4bfe-a6c3-844d3dd6cf4d");

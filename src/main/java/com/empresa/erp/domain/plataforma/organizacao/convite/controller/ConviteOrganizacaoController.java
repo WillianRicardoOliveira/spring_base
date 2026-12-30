@@ -1,5 +1,7 @@
 package com.empresa.erp.domain.plataforma.organizacao.convite.controller;
 
+import com.empresa.erp.core.contrato.IdentificadorJson;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -149,7 +151,7 @@ public class ConviteOrganizacaoController {
                 .header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").build();
     }
 
-    public record DadosOnboarding(Long operacao, String subdominio, String token) {
+    public record DadosOnboarding(@IdentificadorJson Long operacao, String subdominio, String token) {
         @Override
         public String toString() {
             return "DadosOnboarding[conteudo=REDACTED]";
@@ -192,7 +194,7 @@ public class ConviteOrganizacaoController {
         return respostaOnboarding(aceito);
     }
 
-    public record DadosAceiteOnboarding(Long operacao, String subdominio, String token, String senha) {
+    public record DadosAceiteOnboarding(@IdentificadorJson Long operacao, String subdominio, String token, String senha) {
         @Override
         public String toString() {
             return "DadosAceiteOnboarding[conteudo=REDACTED]";

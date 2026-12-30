@@ -3,8 +3,6 @@ package com.empresa.erp.core.persistencia.plataforma.config;
 import java.util.List;
 import java.util.Map;
 
-import javax.sql.DataSource;
-
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
@@ -12,12 +10,14 @@ import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import com.empresa.erp.core.tenant.conexao.IdentidadesPlataforma;
 import com.empresa.erp.domain.acesso.permissao.model.PermissaoModel;
 import com.empresa.erp.domain.acesso.usuarioIdentidadeExterna.model.UsuarioIdentidadeExternaModel;
 import com.empresa.erp.domain.acesso.usuarioLoginTentativa.model.UsuarioLoginTentativaModel;
@@ -101,19 +101,24 @@ public class PersistenciaPlataformaConfig {
                 .build();
     }
 
+    @Bean
+    IdentidadesPlataforma identidadesPlataforma(
+            @Qualifier("plataformaDataSource") HikariDataSource runtime, Environment ambiente) {
+        return new IdentidadesPlataforma(runtime, ambiente);
+    }
+
     /**
      * Cria a fábrica JPA central com o conjunto exato de tipos aprovados.
      *
      * @param builder - Builder JPA configurado pelo Spring Boot.
-     * @param plataformaDataSource - Fonte de dados central qualificada.
+     * @param identidades - Seleção da identidade central por finalidade.
      * @return Fábrica de entidades exclusiva da plataforma.
      */
     @Bean(name = "plataformaEntityManagerFactory")
     public LocalContainerEntityManagerFactoryBean
             plataformaEntityManagerFactory(
                     EntityManagerFactoryBuilder builder,
-                    @Qualifier("plataformaDataSource")
-                    DataSource plataformaDataSource
+                    IdentidadesPlataforma identidades
             ) {
         PersistenceManagedTypes tiposGerenciados =
                 PersistenceManagedTypes.of(
@@ -138,7 +143,7 @@ public class PersistenciaPlataformaConfig {
                 );
 
         return builder
-                .dataSource(plataformaDataSource)
+                .dataSource(identidades.fonteJpa())
                 .managedTypes(tiposGerenciados)
                 .persistenceUnit("plataforma")
                 .properties(Map.of(

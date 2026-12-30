@@ -33,6 +33,7 @@ import com.empresa.erp.domain.plataforma.localizacaoBancoTenant.repository.Local
 
 import jakarta.persistence.EntityManagerFactory;
 
+@org.junit.jupiter.api.Tag("integracao-interna")
 class ConfiguracaoPersistenciaEmpresarialTest {
 
     @TempDir

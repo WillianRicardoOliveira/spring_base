@@ -36,6 +36,13 @@ class UsuarioRecordsValidationTest {
     }
 
     @Test
+    void deveProtegerUsuarioRecordNoToString() {
+        var dados = new UsuarioRecord("usuario@example.invalid", "senha-sintetica");
+
+        assertThat(dados.toString()).isEqualTo("UsuarioRecord[protegido]");
+    }
+
+    @Test
     @DisplayName("Deve validar UsuarioRecord valido")
     void deveValidarUsuarioRecordValido() {
         var dados = new UsuarioRecord(

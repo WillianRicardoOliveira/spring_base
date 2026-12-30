@@ -42,6 +42,7 @@ import com.empresa.erp.domain.usuario.service.UsuarioService;
 
 @SpringBootTest(classes = ApplicationDptIsolado.class, useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @EnabledIfEnvironmentVariable(named = "DPT_IT_VINCULO_REVOGACAO", matches = "true")
+@org.junit.jupiter.api.Tag("integracao-externa")
 class RevogacaoVinculoMySqlIntegrationTest {
     private static final String PREFIXO = "DPT_IT_VINCULO_";
 

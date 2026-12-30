@@ -13,6 +13,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import com.empresa.erp.core.tenant.conexao.GrantsProvisionamentoTenant;
+import com.empresa.erp.core.tenant.conexao.IdentidadesPlataforma;
 import com.empresa.erp.domain.plataforma.tenant.provisionamento.CoordenadorProvisionamentoTenant.Limites;
 import com.empresa.erp.domain.plataforma.tenant.repository.OperacaoProvisionamentoTenantPlataformaRepository.Cursor;
 
@@ -28,7 +29,7 @@ public class ConfiguracaoAcionamentoProvisionamentoTenant {
     Acionamento acionamentoProvisionamento(CoordenadorProvisionamentoTenant coordenador,
             RecuperacaoProvisionamentoTenant recuperacao, Environment ambiente,
             List<EfeitosExternosProvisionamentoTenantPort> adaptadores,
-            @org.springframework.beans.factory.annotation.Qualifier("plataformaDataSource") javax.sql.DataSource central) {
+            IdentidadesPlataforma identidades) {
         if (adaptadores.size() != 1) {
             throw new IllegalStateException(
                     "O provisionamento habilitado exige exatamente um adaptador de efeitos externos.");
@@ -40,9 +41,8 @@ public class ConfiguracaoAcionamentoProvisionamentoTenant {
         }
         var limites = new Limites(lote, inteiro(ambiente, "tentativas"), inteiro(ambiente, "vigencia-ms"),
                 inteiro(ambiente, "efeito-ms"), inteiro(ambiente, "retentativa-ms"));
-        GrantsProvisionamentoTenant.exigirAuditoriaEssencial(central, ambiente,
-                GrantsProvisionamentoTenant.FluxoAuditoria.PROVISIONAMENTO);
-        return new Acionamento(coordenador, recuperacao, limites, recuperacaoPorFila);
+        var finalidade = identidades.preparar(GrantsProvisionamentoTenant.FluxoAuditoria.PROVISIONAMENTO);
+        return new Acionamento(coordenador, recuperacao, limites, recuperacaoPorFila, finalidade);
     }
 
     private static int inteiro(Environment ambiente, String campo) {
@@ -58,12 +58,14 @@ public class ConfiguracaoAcionamentoProvisionamentoTenant {
         private final RecuperacaoProvisionamentoTenant recuperacao;
         private final Limites limites;
         private final int recuperacaoPorFila;
+        private final IdentidadesPlataforma.Finalidade finalidade;
         private Cursor cursorAptas;
         private Cursor cursorExecucoes;
         private Cursor cursorPendentes;
 
         private Acionamento(CoordenadorProvisionamentoTenant coordenador, RecuperacaoProvisionamentoTenant recuperacao,
-                Limites limites, int recuperacaoPorFila) {
+                Limites limites, int recuperacaoPorFila, IdentidadesPlataforma.Finalidade finalidade) {
+            this.finalidade = finalidade;
             this.coordenador = coordenador;
             this.recuperacao = recuperacao;
             this.limites = limites;
@@ -72,6 +74,10 @@ public class ConfiguracaoAcionamentoProvisionamentoTenant {
 
         @Scheduled(cron = "${app.tenant.provisionamento.acionamento.cron:-}", zone = "UTC")
         public void executar() {
+            finalidade.executar(this::processar);
+        }
+
+        private void processar() {
             if (!exclusaoLocal.tryLock()) {
                 return;
             }
